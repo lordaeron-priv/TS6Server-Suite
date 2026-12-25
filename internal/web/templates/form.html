@@ -14,16 +14,19 @@
 {{range .Templates}}
   <button class="btn dim" type="button"
     onclick="applyTpl(this)" data-name="{{.Name}}" data-type="{{.Type}}"
+    data-icon="{{.Icon}}"
     data-dur="{{.DurationMin}}" data-max="{{.MaxAttendees}}"
-    data-tc="{{.TempChannel}}" data-desc="{{.Description}}">{{.Name}}</button>
+    data-tc="{{.TempChannel}}" data-desc="{{.Description}}">{{iconImg .Icon}} {{.Name}}</button>
 {{end}}
 </div>
 {{end}}
 <form method="post" action="/new" class="editform" id="newform">
   <label>{{.Tr "ui.f.title"}} <input name="title" required autofocus></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
-    {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
+    {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
+  <label>{{.Tr "ui.f.icon"}} <input name="icon" id="icfield"
+    placeholder="z.B. achievement_boss_illidan"></label>
   <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" required></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
@@ -40,6 +43,7 @@ function applyTpl(b){
   const f = document.getElementById('newform');
   f.title.value = b.dataset.name;
   f.type.value = b.dataset.type;
+  f.icon.value = b.dataset.icon;
   f.duration.value = b.dataset.dur;
   f.max_attendees.value = b.dataset.max;
   f.temp_channel.checked = b.dataset.tc === 'true';

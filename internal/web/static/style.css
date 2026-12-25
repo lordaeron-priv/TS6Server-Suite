@@ -153,6 +153,14 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 .nick{color:var(--gold);margin-right:8px;font-weight:700}
 .hint{color:var(--faint);font-size:12px}
 
+/* ---------- WoW-Icons (Typen, Rollen, Custom) ---------- */
+img.ic{width:18px;height:18px;vertical-align:-4px;
+border:1px solid #000;border-radius:3px;
+box-shadow:0 0 0 1px rgba(255,220,120,.18),0 1px 2px rgba(0,0,0,.5)}
+.cev img.ic{width:14px;height:14px;vertical-align:-2px;margin-right:3px;
+border-radius:2px;box-shadow:none}
+.badge img.ic{width:14px;height:14px;vertical-align:-2px;margin-right:2px}
+
 /* ---------- RSVP-Box ---------- */
 .rsvpbox{background:linear-gradient(rgba(36,30,20,.86),rgba(26,21,16,.9)),
 url("/static/texture-panel.jpg") center/cover;

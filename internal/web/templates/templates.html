@@ -13,7 +13,7 @@
 <table><thead><tr><th>{{.Tr "ui.th.name"}}</th><th>{{.Tr "ui.f.type"}}</th><th>{{.Tr "ui.th.dur"}}</th>
   <th>{{.Tr "ui.th.max"}}</th><th>{{.Tr "ui.th.temp"}}</th><th></th></tr></thead>
 <tbody>{{range .Templates}}
-<tr><td>{{.Name}}</td><td><span class="badge">{{.Type}}</span></td>
+<tr><td>{{iconImg .Icon}} {{.Name}}</td><td><span class="badge">{{typeImg .Type}} {{$.Tr (printf "type.%s" .Type)}}</span></td>
   <td>{{.DurationMin}} min</td><td>{{.MaxAttendees}}</td>
   <td>{{if .TempChannel}}✓{{end}}</td>
   <td><form method="post" action="/templates/{{.ID}}/delete">
@@ -25,8 +25,10 @@
 <form method="post" action="/templates" class="editform">
   <label>{{.Tr "ui.th.name"}} <input name="name" required autofocus></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
-    {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
+    {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
+  <label>{{.Tr "ui.f.icon"}} <input name="icon"
+    placeholder="z.B. achievement_boss_illidan"></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1"></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
   <label><input type="checkbox" name="temp_channel" checked> {{.Tr "ui.f.tc"}}</label>

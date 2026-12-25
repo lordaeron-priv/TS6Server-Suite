@@ -44,7 +44,7 @@
       <div class="dnum">{{.Day}}</div>
       {{range .Events}}
       <a class="cev" href="/e/{{.ID}}" title="{{.Time}} {{.Title}}">
-        <span class="t">{{.Time}}</span> {{.Title}}</a>
+        <img class="ic" src="{{.Icon}}" alt=""><span class="t">{{.Time}}</span> {{.Title}}</a>
       {{end}}
       <a class="dlink" href="/day?d={{.Date}}">{{$.Tr "ui.daylink"}}</a>
       {{end}}

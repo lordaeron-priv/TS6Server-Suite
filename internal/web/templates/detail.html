@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
-<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>#{{.ID}} {{.Title}} <span class="badge">{{.Type}}</span></h1>
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>#{{.ID}} {{.Title}} <span class="badge">{{typeImg .Type}} {{.Tr (printf "type.%s" .Type)}}</span></h1>
 <nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 <p><b>{{.Tr "ui.d.start"}}</b> {{.StartStr}} · <b>{{.Tr "ui.d.dur"}}</b> {{.DurationMin}} min
@@ -27,12 +27,12 @@
     <select name="role">
       <option value="">{{.Tr "ui.r.role"}}</option>
       {{range .Roles}}<option value="{{.}}"
-        {{if eq $.MyRole .}}selected{{end}}>{{.}}</option>{{end}}
+        {{if eq $.MyRole .}}selected{{end}}>{{$.Tr (printf "role.%s" .)}}</option>{{end}}
     </select>
     <input name="note" placeholder="{{.Tr "ui.r.note"}}" value="">
   </form>
   {{if .MyState}}<p class="mystate">{{.Tr "ui.r.mine"}} <b>{{.Tr (printf "ui.state.%s" .MyState)}}</b>
-    {{if .MyRole}}({{.MyRole}}){{end}}</p>{{end}}
+    {{if .MyRole}}({{roleImg .MyRole}} {{$.Tr (printf "role.%s" .MyRole)}}){{end}}</p>{{end}}
 </div>
 {{else}}
 <p class="empty">{{.Tr "ui.r.howto"}}</p>
@@ -42,20 +42,20 @@
 {{if .Confirmed}}
 <h3 class="grp yes">{{.Tr "ui.g.yes"}} ({{len .Confirmed}})</h3>
 <table><tbody>{{range .Confirmed}}
-<tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td>
+<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td>
   <td>{{if .Attended}}{{$.Tr "ui.g.da"}}{{end}}</td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .StandbyL}}
 <h3 class="grp standby">{{.Tr "ui.g.standby"}} ({{len .StandbyL}})</h3>
 <table><tbody>{{range .StandbyL}}
-<tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td><td></td></tr>
+<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .PendingL}}
 <h3 class="grp pending">{{.Tr "ui.g.pending"}} ({{len .PendingL}})</h3>
 <table><tbody>{{range .PendingL}}
-<tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td>
+<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td>
   <td>{{if $.CanPlan}}
   <form method="post" action="/e/{{$.ID}}/moderate" style="display:inline">
     <input type="hidden" name="cldbid" value="{{.Cldbid}}">
@@ -67,7 +67,7 @@
 {{if .MaybeL}}
 <h3 class="grp maybe">{{.Tr "ui.g.maybe"}} ({{len .MaybeL}})</h3>
 <table><tbody>{{range .MaybeL}}
-<tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td><td></td></tr>
+<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .NoL}}
@@ -89,8 +89,10 @@
   <label>{{.Tr "ui.f.title"}} <input name="title" value="{{.Title}}" required></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}"
-      {{if eq $.Type .}}selected{{end}}>{{.}}</option>{{end}}
+      {{if eq $.Type .}}selected{{end}}>{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
+  <label>{{.Tr "ui.f.icon"}} <input name="icon" value="{{.Icon}}"
+    placeholder="z.B. achievement_boss_illidan"></label>
   <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start"
     value="{{.StartLocal}}" required></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration"

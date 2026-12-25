@@ -15,6 +15,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,7 +70,9 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 	log *slog.Logger) (*Server, error) {
 	tpl, err := template.New("").Funcs(template.FuncMap{
 		"icon":    iconOf,
-		"roleTag": roleTag,
+		"typeImg": typeImg,
+		"roleImg": roleImg,
+		"iconImg": iconImg,
 		"seq":     seq,
 	}).ParseFS(content, "templates/*.html")
 	if err != nil {
@@ -77,33 +82,89 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 		lang: cfg.Bot.Lang, sessions: map[string]session{}}, nil
 }
 
-// iconOf = Typ-Fallback-Icon (wenn Event.Icon leer).
+// iconOf = Icon-Dateiname je Event-Typ (WoW-Icons, GC-Vorbild).
 func iconOf(t string) string {
 	switch t {
 	case "dungeon":
-		return "🕳"
+		return "spell_arcane_portalshattrath"
 	case "pvp":
-		return "⚔"
+		return "ability_warrior_offensivestance"
 	case "social":
-		return "🍺"
+		return "inv_drink_05"
 	case "meeting":
-		return "📋"
+		return "inv_misc_note_01"
 	default:
-		return "🛡"
+		return "inv_misc_head_dragon_01"
 	}
 }
 
-// eicon = das anzuzeigende Icon (Event-Icon vor Typ-Icon).
-// Aktuell nur intern — die UI zeigt Typ-/Instanznamen als Text.
+// roleIconFile = Icon-Dateiname je RSVP-Rolle.
+func roleIconFile(r string) string {
+	switch r {
+	case "tank":
+		return "ability_warrior_defensivestance"
+	case "heal":
+		return "spell_holy_flashheal"
+	case "dps":
+		return "ability_rogue_eviscerate"
+	}
+	return ""
+}
+
+// iconNameRe = erlaubte Icon-Namen (Freitext-Feld → strikt whitelisten,
+// sonst waere /static/icons/../../etc/passwd moeglich).
+var iconNameRe = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// iconDir = Platte fuer zusaetzliche Nutzer-Icons (ohne Rebuild).
+const iconDir = "internal/web/static/icons"
+
+// iconExists: im Embed FS ODER als Nutzer-Datei auf der Platte.
+func iconExists(name string) bool {
+	if f, err := content.Open("static/icons/" + name + ".jpg"); err == nil {
+		f.Close()
+		return true
+	}
+	_, err := os.Stat(filepath.Join(iconDir, name+".jpg"))
+	return err == nil
+}
+
+// iconPath = URL-Pfad eines Custom-Icons ("" wenn nicht vorhanden).
+func iconPath(name string) string {
+	if iconNameRe.MatchString(name) && iconExists(name) {
+		return "/static/icons/" + name + ".jpg"
+	}
+	return ""
+}
+
+// eicon = Icon-URL: Event-Icon (Freitext) schlaegt Typ-Fallback.
 func eicon(e store.Event) string {
-	if e.Icon != "" {
-		return e.Icon
+	if p := iconPath(e.Icon); p != "" {
+		return p
 	}
-	return iconOf(e.Type)
+	return "/static/icons/" + iconOf(e.Type) + ".jpg"
 }
 
-// roleTag = Rollenname als Text (keine Symbole — nicht selbsterklaerend).
-func roleTag(r string) string { return r }
+// ic = <img>-Tag fuer ein Icon (Dekoration, alt leer — Label folgt).
+func ic(src string) template.HTML {
+	if src == "" {
+		return ""
+	}
+	return template.HTML(`<img class="ic" src="` + src + `" alt="">`)
+}
+
+// typeImg/roleImg/iconImg = Template-Funktionen fuer Icon-Bilder.
+func typeImg(t string) template.HTML {
+	return ic("/static/icons/" + iconOf(t) + ".jpg")
+}
+
+func roleImg(r string) template.HTML {
+	if f := roleIconFile(r); f != "" {
+		return ic("/static/icons/" + f + ".jpg")
+	}
+	return ""
+}
+
+func iconImg(name string) template.HTML { return ic(iconPath(name)) }
 
 // seq erzeugt [0..n) fuer Range-Schleifen.
 func seq(n int) []int {
@@ -123,6 +184,9 @@ func (s *Server) Run() error {
 			w.Header().Set("Cache-Control", "no-cache")
 			http.FileServerFS(content).ServeHTTP(w, r)
 		}))
+	// Icons: eingebettet ODER vom Dateisystem (Nutzer koennen eigene
+	// Icons in internal/web/static/icons/ ablegen — kein Rebuild).
+	mux.HandleFunc("GET /static/icons/", s.serveIcon)
 	mux.HandleFunc("GET /{$}", s.month)
 	mux.HandleFunc("GET /day", s.day)
 	mux.HandleFunc("GET /stats", s.stats)
@@ -147,6 +211,30 @@ func (s *Server) Run() error {
 	mux.HandleFunc("POST /logout", s.logout)
 	s.log.Info("web-ui", "listen", s.cfg.Web.Listen)
 	return http.ListenAndServe(s.cfg.Web.Listen, mux)
+}
+
+// serveIcon = Icons aus dem Embed FS; fehlt die Datei dort, kommt sie
+// aus internal/web/static/icons/ auf der Platte (Nutzer-Addons ohne
+// Rebuild). Nur [a-z0-9_].jpg — keine Pfad-Bestandteile moeglich.
+func (s *Server) serveIcon(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/static/icons/")
+	base, ok := strings.CutSuffix(name, ".jpg")
+	if !ok || !iconNameRe.MatchString(base) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	if f, err := content.Open("static/icons/" + name); err == nil {
+		f.Close()
+		http.ServeFileFS(w, r, content, "static/icons/"+name)
+		return
+	}
+	p := filepath.Join(iconDir, name)
+	if _, err := os.Stat(p); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, p)
 }
 
 // setTheme = pro-User-Theme-Wahl (?t=fel → Cookie rc_theme, 1 Jahr).

@@ -114,6 +114,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	args := parts[1:]
 
 	var reply string
+	pmReply := false // RSVP-Quittungen immer privat
 	switch cmd {
 	case "help":
 		reply = i18n.T(b.lang, "help")
@@ -123,12 +124,16 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		reply = b.cmdEvent(args)
 	case "rsvp":
 		reply = b.cmdRSVP(cldbid, nick, args)
+		pmReply = true
 	case "ja", "yes":
 		reply = b.cmdQuick(cldbid, nick, "yes", args)
+		pmReply = true
 	case "nein", "no":
 		reply = b.cmdQuick(cldbid, nick, "no", args)
+		pmReply = true
 	case "vll", "vielleicht", "maybe":
 		reply = b.cmdQuick(cldbid, nick, "maybe", args)
+		pmReply = true
 	case "kalender", "web", "k":
 		reply = b.cmdKalender(clid, cldbid, nick, sgs)
 	case "me":
@@ -143,6 +148,9 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		reply = b.cmdCancel(args, cldbid, sgs)
 	default:
 		reply = i18n.T(b.lang, "help")
+	}
+	if pmReply {
+		replyFn = func(l string) { b.q.SendPM(clid, l) }
 	}
 	for _, line := range strings.Split(reply, "\n") {
 		replyFn(line)

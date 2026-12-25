@@ -115,7 +115,12 @@ func seq(n int) []int {
 // Run startet den HTTP-Server (blockierend — via go).
 func (s *Server) Run() error {
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.FileServerFS(content))
+	mux.Handle("GET /static/", http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			// Theme-Wechsel ohne Cache-Aerger: immer revalidieren
+			w.Header().Set("Cache-Control", "no-cache")
+			http.FileServerFS(content).ServeHTTP(w, r)
+		}))
 	mux.HandleFunc("GET /{$}", s.month)
 	mux.HandleFunc("GET /day", s.day)
 	mux.HandleFunc("GET /stats", s.stats)

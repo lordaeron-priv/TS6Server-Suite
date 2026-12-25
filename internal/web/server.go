@@ -213,7 +213,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
-	s.tpl.ExecuteTemplate(w, "login.html", nil)
+	s.tpl.ExecuteTemplate(w, "login.html", s.baseVM(r))
 }
 
 // login = Admin-Token (Vollzugriff) oder nick+Einmal-Token.
@@ -353,6 +353,7 @@ type vm struct {
 	CanEdit   bool
 	Nick      string
 	PublicURL string
+	ThemeCSS  string
 	Types     []string
 	Roles     []string
 	Templates []store.Template
@@ -363,6 +364,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	tpls, _ := s.st.ListTemplates()
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
+		ThemeCSS: s.cfg.Web.ThemeCSS,
 		Types: EventTypes, Roles: Roles,
 		Templates: tpls}
 }

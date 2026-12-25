@@ -42,6 +42,9 @@ type Config struct {
 		Listen     string `yaml:"listen"`      // z.B. ":8090"
 		AdminToken string `yaml:"admin_token"` // Login-Token fuer Admin-Funktionen
 		PublicURL  string `yaml:"public_url"`  // externe URL fuer Banner-Links
+		// Pfad zum Stylesheet unter /static (alternatives Theme
+		// moeglich, z.B. "/static/style-smf.css")
+		ThemeCSS string `yaml:"theme_css"`
 	} `yaml:"web"`
 
 	Remind struct {
@@ -83,6 +86,9 @@ func Load(path string) (*Config, error) {
 	}
 	if c.DBPath == "" {
 		c.DBPath = "raidcal.db"
+	}
+	if c.Web.ThemeCSS == "" {
+		c.Web.ThemeCSS = "/static/style.css"
 	}
 	// Pflichtfelder
 	var miss []string

@@ -33,13 +33,15 @@ box-shadow:inset 0 1px 0 rgba(255,215,120,.18),inset 0 -1px 0 #000,
 0 2px 8px rgba(0,0,0,.6)}
 /* Banner-Modus: Artwork deckt den Verlauf ab, Schrift bleibt lesbar
    (SVG traegt eigene Rand-Abdunklung) */
-header[style]{min-height:96px}
+header[style]{min-height:118px}
 header h1 a{color:var(--gold);text-decoration:none}
 header nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h1{font:700 22px/1.2 "Palatino Linotype","Book Antiqua",Palatino,serif;
-margin:0;color:var(--gold);
+margin:0;color:var(--gold);display:flex;align-items:center;gap:10px;
 text-shadow:0 1px 0 #000,0 0 14px rgba(255,209,0,.25);
 letter-spacing:.5px}
+img.logo{height:52px;width:auto;
+filter:drop-shadow(0 2px 5px rgba(0,0,0,.8))}
 h2{font:700 17px/1.2 "Palatino Linotype","Book Antiqua",Palatino,serif;
 margin-top:26px;color:var(--golddim);letter-spacing:.4px;
 text-shadow:0 1px 0 #000}
@@ -61,7 +63,8 @@ border-radius:3px;color:var(--golddim)}
 
 /* ---------- Tabellen ---------- */
 table{width:100%;border-collapse:separate;border-spacing:0;
-background:linear-gradient(#221c12,#1a1611),url("/static/stone.svg");
+background:linear-gradient(rgba(34,28,18,.86),rgba(26,22,17,.9)),
+url("/static/texture-panel.jpg") center/cover;
 border:14px solid transparent;border-image:var(--panel-frame);
 box-shadow:var(--drop)}
 td,th{padding:8px 12px;text-align:left;
@@ -79,7 +82,8 @@ tr.cancelled td{opacity:.45;text-decoration:line-through}
 /* ---------- Buttons (WoW-Bevel, verstaerkt) ---------- */
 .btn{display:inline-block;cursor:pointer;
 font:700 13px/1 "Palatino Linotype",Palatino,serif;letter-spacing:.4px;
-background:linear-gradient(#8a6d30,#5f4a1e 45%,#3f3014);
+background:linear-gradient(rgba(138,109,48,.94),rgba(95,74,30,.95) 45%,rgba(63,48,20,.97)),
+url("/static/texture-panel.jpg") center/cover;
 border:1px solid #1a1206;color:#ffe9a8;
 padding:9px 16px;border-radius:4px;
 box-shadow:inset 0 2px 0 rgba(255,235,160,.45),inset 0 -3px 5px rgba(0,0,0,.6),
@@ -103,7 +107,8 @@ border-color:#1f0a05}
 
 /* ---------- Formulare ---------- */
 .editform{display:grid;gap:12px;max-width:560px;margin-top:12px;
-background:linear-gradient(#1f1a12,#171208),url("/static/stone.svg");
+background:linear-gradient(rgba(31,26,18,.86),rgba(23,18,8,.9)),
+url("/static/texture-panel.jpg") center/cover;
 padding:18px;
 border:14px solid transparent;border-image:var(--panel-frame);
 box-shadow:var(--drop)}
@@ -127,7 +132,8 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 .hint{color:var(--faint);font-size:12px}
 
 /* ---------- RSVP-Box ---------- */
-.rsvpbox{background:linear-gradient(#241e14,#1a1510),url("/static/stone.svg");
+.rsvpbox{background:linear-gradient(rgba(36,30,20,.86),rgba(26,21,16,.9)),
+url("/static/texture-panel.jpg") center/cover;
 padding:14px 16px;margin:16px 0;
 border:14px solid transparent;border-image:var(--panel-frame);
 box-shadow:var(--drop)}
@@ -166,7 +172,8 @@ color:var(--faint)}
 .dlink:hover{color:var(--gold)}
 
 /* ---------- Vorlagen-Leiste ---------- */
-.tplbar{background:linear-gradient(#241e14,#1a1510),url("/static/stone.svg");
+.tplbar{background:linear-gradient(rgba(36,30,20,.86),rgba(26,21,16,.9)),
+url("/static/texture-panel.jpg") center/cover;
 padding:10px 14px;margin-bottom:14px;display:flex;gap:8px;
 align-items:center;flex-wrap:wrap;
 border:14px solid transparent;border-image:var(--panel-frame);
@@ -198,14 +205,20 @@ linear-gradient(#22344e,#14202f 55%,#0c141f)}
 body.alliance .btn{background:linear-gradient(#3a5a80,#26405c 48%,#182a3e);
 border-color:#081420;color:#ddeaff}
 
-/* FEL (TBC) — Teufelsgruen, toxisch */
+/* FEL (TBC) — Teufelsgruen, toxisch; echtes pbWoW3-TBC-Artwork
+   (GPL: avatharbe/PBWoW3style) als Page-Background + Header */
 body.fel{--bg:#080d06;--panel:#121a0e;--panel2:#18230f;
 --panelhi:#203015;--fg:#e0f0c8;--dim:#94b06b;--faint:#64784a;
 --gold:#8cd83c;--golddim:#6bb02e;--golddark:#3f7820;
---edge:#2e4a1e;--edge2:#1e3014}
+--edge:#2e4a1e;--edge2:#1e3014;
+background:
+ linear-gradient(rgba(4,9,3,.78),rgba(4,9,3,.9)),
+ url("/static/bg-fel.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
 body.fel header{background:url("/static/stone.svg"),
 linear-gradient(#2a4a18,#182e0c 55%,#0e1c06)}
-body.fel .btn{background:linear-gradient(#4a7a20,#355c14 48%,#24400c);
+body.fel .btn{background:linear-gradient(rgba(74,122,32,.92),rgba(53,92,20,.94) 48%,rgba(36,64,12,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#0e2004;color:#eaffd0}
 
 /* WOTLK — Eisblau, kalt/entsaettigt */

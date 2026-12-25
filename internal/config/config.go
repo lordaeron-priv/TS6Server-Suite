@@ -49,8 +49,10 @@ type Config struct {
 		// (WoW-DK/pbWoW-Vorbild: Fraktions-/Addon-Paletten)
 		Theme string `yaml:"theme"`
 		// Optionales Header-Artwork (Pfad unter /static, z.B.
-		// "/static/banner.jpg") — leer = Standard-Verlauf
+		// "/static/banner.jpg") — leer = Default je Theme
 		Banner string `yaml:"banner"`
+		// Optionales Logo neben dem Titel ("/static/logo.png")
+		Logo string `yaml:"logo"`
 	} `yaml:"web"`
 
 	Remind struct {
@@ -101,8 +103,17 @@ func Load(path string) (*Config, error) {
 	default:
 		c.Web.Theme = "wow"
 	}
+	// Theme-Defaults: fel bekommt die echten pbWoW3-TBC-Assets
+	// (GPL), die uebrigen die prozeduralen SVG-Banner.
 	if c.Web.Banner == "" {
-		c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
+		if c.Web.Theme == "fel" {
+			c.Web.Banner = "/static/bg-fel.jpg"
+			if c.Web.Logo == "" {
+				c.Web.Logo = "/static/logo-fel.png"
+			}
+		} else {
+			c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
+		}
 	}
 	if c.Web.Banner == "none" {
 		c.Web.Banner = ""

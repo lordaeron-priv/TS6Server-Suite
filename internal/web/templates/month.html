@@ -8,7 +8,7 @@
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}>
-  <h1>📅 RaidCal</h1>
+  <h1>{{if .Logo}}<img class="logo" src="{{.Logo}}" alt="">{{else}}📅 {{end}}RaidCal</h1>
   <nav>
     {{if .LoggedIn}}
       <span class="nick">{{.Nick}}</span>

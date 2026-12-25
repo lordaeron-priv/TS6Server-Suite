@@ -69,11 +69,9 @@ type Server struct {
 func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 	log *slog.Logger) (*Server, error) {
 	tpl, err := template.New("").Funcs(template.FuncMap{
-		"icon":    iconOf,
 		"typeImg": typeImg,
 		"roleImg": roleImg,
 		"iconImg": iconImg,
-		"seq":     seq,
 	}).ParseFS(content, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("templates: %w", err)
@@ -165,15 +163,6 @@ func roleImg(r string) template.HTML {
 }
 
 func iconImg(name string) template.HTML { return ic(iconPath(name)) }
-
-// seq erzeugt [0..n) fuer Range-Schleifen.
-func seq(n int) []int {
-	o := make([]int, n)
-	for i := range o {
-		o[i] = i
-	}
-	return o
-}
 
 // Run startet den HTTP-Server (blockierend — via go).
 func (s *Server) Run() error {
@@ -309,6 +298,14 @@ func (s *Server) err(w http.ResponseWriter, r *http.Request,
 	http.Error(w, s.tr(r, key), code)
 }
 
+// render = Template ausfuehren + Fehler loggen (sonst entstehen
+// stille Halb-Renders wie beim Tr-Funktionsfeld-Bug).
+func (s *Server) render(w http.ResponseWriter, name string, m any) {
+	if err := s.tpl.ExecuteTemplate(w, name, m); err != nil {
+		s.log.Error("render", "tpl", name, "err", err)
+	}
+}
+
 // ---------- Sessions ----------
 
 func (s *Server) getSession(r *http.Request) (session, bool) {
@@ -381,7 +378,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
-	s.tpl.ExecuteTemplate(w, "login.html", s.baseVM(r))
+	s.render(w, "login.html", s.baseVM(r))
 }
 
 // login = Admin-Token (Vollzugriff) oder nick+Einmal-Token.
@@ -687,7 +684,7 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 		Weekdays: []string{s.tr(r, "ui.wd1"), s.tr(r, "ui.wd2"),
 			s.tr(r, "ui.wd3"), s.tr(r, "ui.wd4"), s.tr(r, "ui.wd5"),
 			s.tr(r, "ui.wd6"), s.tr(r, "ui.wd7")}}
-	s.tpl.ExecuteTemplate(w, "month.html", m)
+	s.render(w, "month.html", m)
 }
 
 // ---------- Tagesansicht ----------
@@ -711,7 +708,7 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	for _, e := range evs {
 		m.Events = append(m.Events, s.toVM(e, se))
 	}
-	s.tpl.ExecuteTemplate(w, "day.html", m)
+	s.render(w, "day.html", m)
 }
 
 // ---------- Detail ----------
@@ -732,7 +729,7 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	m.CanEdit = se.admin ||
 		(e.CreatedBy != "" && e.CreatedBy == se.cldbid)
 	m.CanPlan = se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs)
-	s.tpl.ExecuteTemplate(w, "detail.html", m)
+	s.render(w, "detail.html", m)
 }
 
 // ---------- Statistik ----------
@@ -760,13 +757,13 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 			Date: time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
 			SignedUp: rr.SignedUp, Attended: rr.Attended, Pct: pct})
 	}
-	s.tpl.ExecuteTemplate(w, "stats.html", m)
+	s.render(w, "stats.html", m)
 }
 
 // ---------- Templates ----------
 
 func (s *Server) templates(w http.ResponseWriter, r *http.Request) {
-	s.tpl.ExecuteTemplate(w, "templates.html", s.baseVM(r))
+	s.render(w, "templates.html", s.baseVM(r))
 }
 
 func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
@@ -784,9 +781,13 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 	if max < 0 {
 		max = 0
 	}
+	icon := strings.TrimSpace(r.FormValue("icon"))
+	if !iconNameRe.MatchString(icon) {
+		icon = ""
+	}
 	s.st.CreateTemplate(&store.Template{
 		Name: name, Type: typ,
-		Icon: strings.TrimSpace(r.FormValue("icon")), DurationMin: dur,
+		Icon: icon, DurationMin: dur,
 		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
 		Description: strings.TrimSpace(r.FormValue("description"))})
 	http.Redirect(w, r, "/templates", http.StatusSeeOther)
@@ -806,7 +807,7 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		vm
 		Bans []store.Ban
 	}{vm: s.baseVM(r), Bans: bl}
-	s.tpl.ExecuteTemplate(w, "bans.html", m)
+	s.render(w, "bans.html", m)
 }
 
 func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {
@@ -831,7 +832,7 @@ func (s *Server) banDel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
 	m := s.baseVM(r)
-	s.tpl.ExecuteTemplate(w, "form.html", m)
+	s.render(w, "form.html", m)
 }
 
 func (s *Server) create(w http.ResponseWriter, r *http.Request) {
@@ -910,6 +911,9 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 		e.Type = t
 	}
 	e.Icon = strings.TrimSpace(r.FormValue("icon"))
+	if !iconNameRe.MatchString(e.Icon) {
+		e.Icon = ""
+	}
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
 	e.Description = strings.TrimSpace(r.FormValue("description"))

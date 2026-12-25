@@ -26,7 +26,7 @@
     {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
   <label>{{.Tr "ui.f.icon"}} <input name="icon" id="icfield"
-    placeholder="z.B. achievement_boss_illidan"></label>
+    placeholder="achievement_boss_illidan"></label>
   <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" required></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>

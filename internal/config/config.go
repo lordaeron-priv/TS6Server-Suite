@@ -27,8 +27,9 @@ type Config struct {
 	} `yaml:"query"`
 
 	Bot struct {
-		Name string `yaml:"name"` // sichtbarer Name des Query-Clients
-		Lang string `yaml:"lang"` // Default-Sprache de/en
+		Name     string `yaml:"name"`      // sichtbarer Name des Query-Clients
+		Lang     string `yaml:"lang"`      // Default-Sprache de/en
+		TokenMin int    `yaml:"token_min"` // Login-Token-TTL (Minuten)
 	} `yaml:"bot"`
 
 	Calendar struct {
@@ -141,6 +142,9 @@ func Load(path string) (*Config, error) {
 	if c.Bot.Lang == "" {
 		c.Bot.Lang = "de"
 	}
+	if c.Bot.TokenMin <= 0 {
+		c.Bot.TokenMin = 60
+	}
 	if c.Remind.DefaultMin <= 0 {
 		c.Remind.DefaultMin = 15
 	}
@@ -204,7 +208,7 @@ func Load(path string) (*Config, error) {
 // web.admin_token (nur per Regenerate-Route).
 var SettingKeys = []string{
 	"web.theme", "web.theme_css", "web.banner", "web.logo",
-	"web.public_url", "bot.lang", "calendar.channel_name",
+	"web.public_url", "bot.lang", "bot.token_min", "calendar.channel_name",
 	"calendar.channel_desc", "calendar.admins", "calendar.planners",
 	"remind.default_min",
 }
@@ -247,6 +251,10 @@ func (c *Config) ApplySetting(key, val string) {
 		if val == "de" || val == "en" {
 			c.Bot.Lang = val
 		}
+	case "bot.token_min":
+		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+			c.Bot.TokenMin = n
+		}
 	case "calendar.channel_name":
 		c.Calendar.ChannelName = val
 	case "calendar.channel_desc":
@@ -280,6 +288,8 @@ func (c Config) Value(key string) string {
 		return c.Web.PublicURL
 	case "bot.lang":
 		return c.Bot.Lang
+	case "bot.token_min":
+		return strconv.Itoa(c.Bot.TokenMin)
 	case "calendar.channel_name":
 		return c.Calendar.ChannelName
 	case "calendar.channel_desc":

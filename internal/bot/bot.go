@@ -338,7 +338,8 @@ func (b *Bot) cmdKalender(clid, cldbid, nick string,
 	token := fmt.Sprintf("%x", buf)
 	b.tokMu.Lock()
 	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
-		expires: time.Now().Add(10 * time.Minute)}
+		expires: time.Now().Add(
+			time.Duration(b.cfg.Bot.TokenMin) * time.Minute)}
 	b.tokMu.Unlock()
 	link := token // Fallback: nacktes Token zum Eintippen
 	if b.cfg.Web.PublicURL != "" {

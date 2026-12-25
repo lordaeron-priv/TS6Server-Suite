@@ -134,6 +134,7 @@
   "ui.ad.sec": "Security",
   "ui.ad.token": "Admin token",
   "ui.ad.tokmask": "••••••••••••••••",
+  "ui.ad.tokenmin": "Login token TTL (min)",
   "ui.ad.regen": "Regenerate",
   "ui.ad.regenconfirm": "Generate new token? All admin logins will need the new token.",
   "ui.ad.newtoken": "New admin token:",

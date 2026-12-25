@@ -889,8 +889,14 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 
 // adminSave: Overlay-Werte in DB + live in cfg anwenden.
 // Leeres Feld = Overlay loeschen → yaml-Default greift wieder.
+// Nur im POST enthaltene Felder werden verarbeitet — Teil-Formulare
+// (z.B. Token-TTL) lassen andere Overlay-Werte unberuehrt.
 func (s *Server) adminSave(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
 	for _, k := range config.SettingKeys {
+		if _, ok := r.PostForm["k_"+k]; !ok {
+			continue // Feld nicht im Formular → unveraendert lassen
+		}
 		v := strings.TrimSpace(r.FormValue("k_" + k))
 		if err := s.st.SetSetting(k, v); err != nil {
 			s.err(w, r, "err.db", http.StatusInternalServerError)

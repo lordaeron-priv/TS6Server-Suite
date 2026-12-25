@@ -75,6 +75,11 @@
 <div class="panel">
   <table class="kv"><tr><td>{{.Tr "ui.ad.token"}}</td>
     <td class="mono">{{.Tr "ui.ad.tokmask"}}</td></tr></table>
+  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center">
+    <label style="margin:0">{{.Tr "ui.ad.tokenmin"}}
+      <input type="number" min="5" name="k_bot.token_min" style="width:90px"
+        value="{{index .Set "bot.token_min"}}" placeholder="{{.Yaml.Value "bot.token_min"}}"></label>
+    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
   <form method="post" action="/admin/token"
     onsubmit="return confirm('{{.Tr "ui.ad.regenconfirm"}}')">
     <button class="btn dim">{{.Tr "ui.ad.regen"}}</button></form>

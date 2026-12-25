@@ -101,6 +101,12 @@ func Load(path string) (*Config, error) {
 	default:
 		c.Web.Theme = "wow"
 	}
+	if c.Web.Banner == "" {
+		c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
+	}
+	if c.Web.Banner == "none" {
+		c.Web.Banner = ""
+	}
 	// Pflichtfelder
 	var miss []string
 	if c.Query.Host == "" {

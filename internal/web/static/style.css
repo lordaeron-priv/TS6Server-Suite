@@ -26,11 +26,14 @@ color:var(--fg)}
 
 /* ---------- Kopf / Fuss ---------- */
 header{display:flex;align-items:center;justify-content:space-between;
-padding:12px 22px;
+padding:14px 22px;min-height:80px;
 background:url("/static/stone.svg"),linear-gradient(#3a2d18,#221a0e 55%,#181209);
 border-bottom:2px solid var(--golddark);
 box-shadow:inset 0 1px 0 rgba(255,215,120,.18),inset 0 -1px 0 #000,
 0 2px 8px rgba(0,0,0,.6)}
+/* Banner-Modus: Artwork deckt den Verlauf ab, Schrift bleibt lesbar
+   (SVG traegt eigene Rand-Abdunklung) */
+header[style]{min-height:96px}
 header h1 a{color:var(--gold);text-decoration:none}
 header nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h1{font:700 22px/1.2 "Palatino Linotype","Book Antiqua",Palatino,serif;
@@ -73,26 +76,29 @@ tbody tr:nth-child(even){background:rgba(255,220,140,.025)}
 tbody tr:hover{background:rgba(255,209,0,.05)}
 tr.cancelled td{opacity:.45;text-decoration:line-through}
 
-/* ---------- Buttons (WoW-Bevel) ---------- */
+/* ---------- Buttons (WoW-Bevel, verstaerkt) ---------- */
 .btn{display:inline-block;cursor:pointer;
 font:700 13px/1 "Palatino Linotype",Palatino,serif;letter-spacing:.4px;
-background:linear-gradient(#6b5124,#4a3a18 48%,#332713);
+background:linear-gradient(#8a6d30,#5f4a1e 45%,#3f3014);
 border:1px solid #1a1206;color:#ffe9a8;
-padding:8px 15px;border-radius:4px;
-box-shadow:inset 0 1px 0 rgba(255,230,150,.35),inset 0 -2px 3px rgba(0,0,0,.5),
- 0 1px 3px rgba(0,0,0,.5);
-text-shadow:0 1px 2px #000}
-.btn:hover{filter:brightness(1.18);color:#fff;border-color:var(--golddark)}
-.btn:active{transform:translateY(1px);filter:brightness(.95)}
-.btn.dim{background:linear-gradient(#4a3a20,#332713);color:var(--fg)}
-.btn.yes{background:linear-gradient(#4f7a28,#35581a 48%,#243d10);
+padding:9px 16px;border-radius:4px;
+box-shadow:inset 0 2px 0 rgba(255,235,160,.45),inset 0 -3px 5px rgba(0,0,0,.6),
+inset 0 0 0 1px rgba(255,210,110,.15),0 2px 4px rgba(0,0,0,.6);
+text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.5)}
+.btn:hover{filter:brightness(1.2);color:#fff;border-color:var(--golddark);
+box-shadow:inset 0 2px 0 rgba(255,235,160,.55),inset 0 -3px 5px rgba(0,0,0,.6),
+inset 0 0 0 1px rgba(255,210,110,.25),0 0 10px rgba(255,209,0,.25)}
+.btn:active{transform:translateY(1px);filter:brightness(.92);
+box-shadow:inset 0 2px 4px rgba(0,0,0,.6)}
+.btn.dim{background:linear-gradient(#5a4525,#3f3018)}
+.btn.yes{background:linear-gradient(#5f9434,#3f6a1c 45%,#2a4a0e);
 border-color:#0e1c05}
-.btn.maybe{background:linear-gradient(#8a6d1a,#6b5210 48%,#4a3a0a);
+.btn.maybe{background:linear-gradient(#a8861f,#7d6112 45%,#55420a);
 border-color:#241a04}
-.btn.no,.btn.danger{background:linear-gradient(#8a3226,#6b2418 48%,#47170e);
+.btn.no,.btn.danger{background:linear-gradient(#a03d2c,#7d2a1c 45%,#541a10);
 border-color:#1f0a05}
 .btn.danger{margin-top:8px}
-.btn.mini{padding:3px 9px;font-size:11px}
+.btn.mini{padding:4px 10px;font-size:11px}
 .empty{color:var(--faint);font-style:italic}
 
 /* ---------- Formulare ---------- */

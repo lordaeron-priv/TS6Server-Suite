@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96" preserveAspectRatio="xMidYMid slice">
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#081006"/><stop offset="1" stop-color="#2a5c14"/>
+  </linearGradient>
+  <radialGradient id="orb" cx=".78" cy=".62" r=".35">
+    <stop offset="0" stop-color="#8cd83c" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#8cd83c" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#000" stop-opacity=".75"/>
+    <stop offset=".35" stop-color="#000" stop-opacity="0"/>
+    <stop offset=".85" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".7"/>
+  </linearGradient>
+</defs>
+<rect width="960" height="96" fill="url(#sky)"/>
+<rect width="960" height="96" fill="url(#orb)"/>
+<!-- Fels-/Spitzen-Silhouette -->
+<path d="M0 96 L0 70 L60 58 L110 74 L150 44 L185 66 L240 30 L290 62 L340 52 L400 76 L450 60 L520 78 L580 56 L640 74 L700 40 L760 64 L820 48 L880 68 L960 54 L960 96 Z" fill="#0a0805" opacity=".9"/>
+<path d="M0 96 L0 82 L90 76 L170 84 L260 70 L360 82 L470 74 L560 84 L680 72 L790 82 L880 76 L960 80 L960 96 Z" fill="#060403"/>
+<!-- Ornament-Unterkante -->
+<rect y="92" width="960" height="2" fill="#8cd83c" opacity=".55"/>
+<rect y="94" width="960" height="2" fill="#000"/>
+<rect width="960" height="96" fill="url(#fade)"/>
+</svg>

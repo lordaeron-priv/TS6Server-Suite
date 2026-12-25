@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bans — RaidCal</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><h1>Sperrliste</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<main>
+{{if .Bans}}
+<table><thead><tr><th>cldbid</th><th>Event</th><th>Grund</th><th></th></tr></thead>
+<tbody>{{range .Bans}}
+<tr><td>{{.Cldbid}}</td>
+  <td>{{if eq .EventID 0}}<b>alle Events</b>{{else}}#{{.EventID}}{{end}}</td>
+  <td>{{.Reason}}</td>
+  <td><form method="post" action="/bans/{{.Cldbid}}/{{.EventID}}/delete">
+    <button class="btn mini no">✗</button></form></td></tr>
+{{end}}</tbody></table>
+{{else}}<p class="empty">Keine Sperrungen.</p>{{end}}
+
+<h2>Sperren</h2>
+<form method="post" action="/bans" class="editform">
+  <label>Client-DB-ID <input name="cldbid" required
+    placeholder="z.B. 25 — siehe TS6-Admin → Clients"></label>
+  <label>Event-ID (0 = alle Events) <input type="number" name="event_id" value="0" min="0"></label>
+  <label>Grund <input name="reason"></label>
+  <button class="btn danger">Sperren</button>
+</form>
+</main>
+</body>
+</html>

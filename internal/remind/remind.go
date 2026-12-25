@@ -100,6 +100,74 @@ func (r *Reminder) tick() {
 				"event", e.ID, "cid", e.ChannelCid)
 		}
 	}
+
+	// 4) Start erreicht → Zugesagte per Poke in den Event-Channel rufen
+	if evs, err := r.st.StartingEvents(now); err == nil {
+		for _, e := range evs {
+			r.pokeAttendees(&e)
+			r.st.MarkPoked(e.ID)
+		}
+	}
+
+	// 5) Laufende Events: Anwesenheit im Temp-Channel markieren
+	if evs, err := r.st.RunningEvents(now); err == nil {
+		for _, e := range evs {
+			r.markAttended(&e)
+		}
+	}
+}
+
+// pokeAttendees poked alle bestaetigten Zusagen (GC "Invite to group").
+func (r *Reminder) pokeAttendees(e *store.Event) {
+	rsvps, err := r.st.ListRSVPs(e.ID)
+	if err != nil {
+		return
+	}
+	text := i18n.T(r.lang, "poke", e.ID, e.Title)
+	online := r.onlineClids()
+	sent := false
+	for _, rv := range rsvps {
+		if rv.State != "yes" || rv.Status != "confirmed" {
+			continue
+		}
+		clid, ok := online[rv.Cldbid]
+		if !ok {
+			continue
+		}
+		res := r.q.Exec((&query.Command{Name: "clientpoke"}).
+			P("clid", clid).P("msg", text))
+		sent = sent || res.OK
+	}
+	if sent {
+		r.log.Info("invite-pokes verschickt", "event", e.ID)
+	}
+}
+
+// markAttended setzt attended=1 fuer Anmeldungen, die im Event-
+// Temp-Channel stehen (clientlist → channel_id).
+func (r *Reminder) markAttended(e *store.Event) {
+	res := r.q.Exec(&query.Command{Name: "clientlist"})
+	if !res.OK {
+		return
+	}
+	inChan := map[string]bool{}
+	for _, row := range res.Rows {
+		if row["client_type"] == "1" {
+			continue
+		}
+		if row["cid"] == fmt.Sprint(e.ChannelCid) {
+			inChan[row["client_database_id"]] = true
+		}
+	}
+	rsvps, err := r.st.ListRSVPs(e.ID)
+	if err != nil {
+		return
+	}
+	for _, rv := range rsvps {
+		if !rv.Attended && inChan[rv.Cldbid] {
+			r.st.MarkAttended(e.ID, rv.Cldbid)
+		}
+	}
 }
 
 // sendReminders benachrichtigt alle yes/maybe-Teilnehmer per PM

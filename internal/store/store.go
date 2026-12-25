@@ -1,4 +1,5 @@
-// Package store = SQLite-Persistenz fuer Events + RSVPs.
+// Package store = SQLite-Persistenz fuer Events + RSVPs (+ Templates,
+// Bans, Anwesenheit — GroupCalendar-Featureset).
 package store
 
 import (
@@ -11,19 +12,23 @@ import (
 
 // Event = ein Kalender-Eintrag.
 type Event struct {
-	ID          int64
-	Title       string
-	Description string
-	StartTS     int64 // unix
-	DurationMin int
-	ChannelName string // Name des Temp-Channels ("" = kein Temp-Raum)
-	TempChannel bool
-	ChannelCid  int64 // angelegte cid (0 = noch nicht erzeugt)
-	CreatedBy   string
-	CreatedTS   int64
-	RemindMin   int
-	Reminded    bool
-	State       string // open|cancelled
+	ID           int64
+	Title        string
+	Description  string
+	Type         string // raid|dungeon|pvp|social|meeting
+	StartTS      int64  // unix
+	DurationMin  int
+	ChannelName  string // Name des Temp-Channels ("" = kein Temp-Raum)
+	TempChannel  bool
+	ChannelCid   int64 // angelegte cid (0 = noch nicht erzeugt)
+	MaxAttendees int   // 0 = unbegrenzt, sonst Auto-Standby
+	Approve      bool  // true = Planner muss Anmeldung bestaetigen
+	CreatedBy    string
+	CreatedTS    int64
+	RemindMin    int
+	Reminded     bool
+	Poked        bool   // Invite-Pokes verschickt
+	State        string // open|cancelled
 }
 
 // RSVP = eine Zusage/Absage.
@@ -32,8 +37,29 @@ type RSVP struct {
 	Cldbid    string
 	Name      string // Nickname-Snapshot fuer Anzeige
 	State     string // yes|no|maybe
+	Role      string // tank|heal|dps|"" = keine
+	Status    string // confirmed|standby|pending|denied
 	Note      string
+	Attended  bool // war zum Event-Zeitpunkt im Temp-Channel
 	UpdatedTS int64
+}
+
+// Template = Event-Vorlage (Raid-Preset) fuer Planner.
+type Template struct {
+	ID           int64
+	Name         string
+	Type         string
+	DurationMin  int
+	MaxAttendees int
+	TempChannel  bool
+	Description  string
+}
+
+// Ban = Sperrung: cldbid global (EventID=0) oder pro Event.
+type Ban struct {
+	Cldbid  string
+	EventID int64
+	Reason  string
 }
 
 // Store = DB-Handle.
@@ -50,6 +76,11 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
+	// Migrationen: neue Spalten an aeltere DBs anflanschen
+	// ("duplicate column"-Fehler sind erwartet und ok)
+	for _, m := range migrations {
+		db.ExecContext(context.Background(), m)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -60,12 +91,14 @@ func (s *Store) Close() error { return s.db.Close() }
 // CreateEvent legt ein Event an, liefert die ID.
 func (s *Store) CreateEvent(e *Event) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO events
-		(title,description,start_ts,duration_min,channel_name,temp_channel,
-		 created_by,created_ts,remind_min,state)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		e.Title, e.Description, e.StartTS, e.DurationMin, e.ChannelName,
-		b2i(e.TempChannel), e.CreatedBy, e.CreatedTS, e.RemindMin,
-		"open")
+		(title,description,type,start_ts,duration_min,channel_name,
+		 temp_channel,max_attendees,approve,created_by,created_ts,
+		 remind_min,state)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		e.Title, e.Description, orDefault(e.Type, "raid"), e.StartTS,
+		e.DurationMin, e.ChannelName, b2i(e.TempChannel),
+		e.MaxAttendees, b2i(e.Approve), e.CreatedBy, e.CreatedTS,
+		e.RemindMin, "open")
 	if err != nil {
 		return 0, err
 	}
@@ -75,15 +108,18 @@ func (s *Store) CreateEvent(e *Event) (int64, error) {
 // UpdateEvent schreibt die editierbaren Felder zurueck.
 func (s *Store) UpdateEvent(e *Event) error {
 	_, err := s.db.Exec(`UPDATE events SET
-		title=?,description=?,start_ts=?,duration_min=?,channel_name=?,
-		temp_channel=?,remind_min=?,state=? WHERE id=?`,
-		e.Title, e.Description, e.StartTS, e.DurationMin, e.ChannelName,
-		b2i(e.TempChannel), e.RemindMin, e.State, e.ID)
+		title=?,description=?,type=?,start_ts=?,duration_min=?,
+		channel_name=?,temp_channel=?,max_attendees=?,approve=?,
+		remind_min=?,state=? WHERE id=?`,
+		e.Title, e.Description, orDefault(e.Type, "raid"), e.StartTS,
+		e.DurationMin, e.ChannelName, b2i(e.TempChannel),
+		e.MaxAttendees, b2i(e.Approve), e.RemindMin, e.State, e.ID)
 	return err
 }
 
-const evCols = `id,title,description,start_ts,duration_min,channel_name,
-	temp_channel,channel_cid,created_by,created_ts,remind_min,reminded,state`
+const evCols = `id,title,description,type,start_ts,duration_min,
+	channel_name,temp_channel,channel_cid,max_attendees,approve,
+	created_by,created_ts,remind_min,reminded,poked,state`
 
 // GetEvent laedt ein Event.
 func (s *Store) GetEvent(id int64) (*Event, error) {
@@ -99,6 +135,56 @@ func (s *Store) ListEvents(fromTS int64, includeCancelled bool) ([]Event, error)
 		q += ` AND state='open'`
 	}
 	q += ` ORDER BY start_ts`
+	return s.queryEvents(q, args...)
+}
+
+// EventsInRange liefert Events im Zeitfenster [from,to) fuer die
+// Monatsansicht (inkl. Tage ohne Events leer — der Caller fuellt).
+func (s *Store) EventsInRange(fromTS, toTS int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND start_ts >= ? AND start_ts < ?
+		ORDER BY start_ts`, fromTS, toTS)
+}
+
+// RunningEvents liefert offene Events, die gerade laufen
+// (start <= now < end) — fuer Anwesenheits-Markierung.
+func (s *Store) RunningEvents(nowTS int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND temp_channel=1 AND channel_cid>0
+		  AND start_ts <= ? AND start_ts + duration_min*60 > ?`,
+		nowTS, nowTS)
+}
+
+// PendingReminders: offene Events, deren Reminder faellig ist.
+func (s *Store) PendingReminders(nowTS int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND reminded=0
+		  AND start_ts - remind_min*60 <= ? AND start_ts > ?`, nowTS, nowTS)
+}
+
+// DueTempChannels: Events deren Temp-Raum angelegt werden muss.
+func (s *Store) DueTempChannels(nowTS, leadSec int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND temp_channel=1 AND channel_cid=0
+		  AND start_ts - ? <= ?`, leadSec, nowTS)
+}
+
+// ExpiredTempChannels: Temp-Raeume, deren Event vorbei ist (Ende+grace).
+func (s *Store) ExpiredTempChannels(nowTS, graceSec int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE temp_channel=1 AND channel_cid>0
+		  AND start_ts + duration_min*60 + ? <= ?`, graceSec, nowTS)
+}
+
+// StartingEvents: Events, die gerade begonnen haben und noch laufen
+// (start <= now < end) — dafuer werden Invite-Pokes verschickt.
+func (s *Store) StartingEvents(nowTS int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND poked=0 AND start_ts <= ?
+		  AND start_ts + duration_min*60 > ?`, nowTS, nowTS)
+}
+
+func (s *Store) queryEvents(q string, args ...interface{}) ([]Event, error) {
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
@@ -115,69 +201,14 @@ func (s *Store) ListEvents(fromTS int64, includeCancelled bool) ([]Event, error)
 	return out, rows.Err()
 }
 
-// PendingReminders: offene Events, deren Reminder faellig ist.
-func (s *Store) PendingReminders(nowTS int64) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
-		WHERE state='open' AND reminded=0
-		  AND start_ts - remind_min*60 <= ? AND start_ts > ?`, nowTS, nowTS)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Event
-	for rows.Next() {
-		e, err := scanEvent(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *e)
-	}
-	return out, rows.Err()
-}
-
-// DueTempChannels: Events deren Temp-Raum angelegt werden muss.
-func (s *Store) DueTempChannels(nowTS, leadSec int64) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
-		WHERE state='open' AND temp_channel=1 AND channel_cid=0
-		  AND start_ts - ? <= ?`, leadSec, nowTS)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Event
-	for rows.Next() {
-		e, err := scanEvent(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *e)
-	}
-	return out, rows.Err()
-}
-
-// ExpiredTempChannels: Temp-Raeume, deren Event vorbei ist (Ende+grace).
-func (s *Store) ExpiredTempChannels(nowTS, graceSec int64) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
-		WHERE temp_channel=1 AND channel_cid>0
-		  AND start_ts + duration_min*60 + ? <= ?`, graceSec, nowTS)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Event
-	for rows.Next() {
-		e, err := scanEvent(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *e)
-	}
-	return out, rows.Err()
-}
-
-// MarkReminded / SetChannelCid — kleine Setter.
+// Kleine Setter.
 func (s *Store) MarkReminded(id int64) error {
 	_, err := s.db.Exec(`UPDATE events SET reminded=1 WHERE id=?`, id)
+	return err
+}
+
+func (s *Store) MarkPoked(id int64) error {
+	_, err := s.db.Exec(`UPDATE events SET poked=1 WHERE id=?`, id)
 	return err
 }
 
@@ -193,33 +224,236 @@ func (s *Store) ClearChannelCid(id int64) error {
 
 // ---------- RSVPs ----------
 
-// SetRSVP legt/aktualisiert eine Anmeldung (Upsert).
+// SetRSVP legt/aktualisiert eine Anmeldung (Upsert). Der Status
+// (confirmed/standby/pending) wird vom Caller per ResolveStatus
+// gesetzt — danach PromoteStandby aufrufen.
 func (s *Store) SetRSVP(r *RSVP) error {
 	_, err := s.db.Exec(`INSERT INTO rsvps
-		(event_id,cldbid,name,state,note,updated_ts) VALUES (?,?,?,?,?,?)
+		(event_id,cldbid,name,state,role,status,note,updated_ts)
+		VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(event_id,cldbid) DO UPDATE SET
-		name=excluded.name,state=excluded.state,note=excluded.note,
+		name=excluded.name,state=excluded.state,role=excluded.role,
+		status=excluded.status,note=excluded.note,
 		updated_ts=excluded.updated_ts`,
-		r.EventID, r.Cldbid, r.Name, r.State, r.Note, r.UpdatedTS)
+		r.EventID, r.Cldbid, r.Name, r.State, r.Role,
+		orDefault(r.Status, "confirmed"), r.Note, r.UpdatedTS)
 	return err
+}
+
+// ResolveStatus bestimmt den Status einer neuen yes-Anmeldung:
+// approve → pending; Limit erreicht → standby; sonst confirmed.
+func (s *Store) ResolveStatus(e *Event) string {
+	if e.Approve {
+		return "pending"
+	}
+	if e.MaxAttendees > 0 && s.countConfirmed(e.ID) >= e.MaxAttendees {
+		return "standby"
+	}
+	return "confirmed"
+}
+
+func (s *Store) countConfirmed(eventID int64) int {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM rsvps
+		WHERE event_id=? AND state='yes' AND status='confirmed'`,
+		eventID).Scan(&n)
+	return n
+}
+
+// PromoteStandby rueckt aelteste Standby-Anmeldungen nach, wenn
+// Plaetze frei werden (nach Abmeldung/Deny). Liefert beförderte
+// cldbids (fuer PM-Benachrichtigung).
+func (s *Store) PromoteStandby(e *Event) []string {
+	if e.MaxAttendees <= 0 {
+		return nil
+	}
+	free := e.MaxAttendees - s.countConfirmed(e.ID)
+	if free <= 0 {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT cldbid FROM rsvps
+		WHERE event_id=? AND state='yes' AND status='standby'
+		ORDER BY updated_ts LIMIT ?`, e.ID, free)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		s.db.Exec(`UPDATE rsvps SET status='confirmed'
+			WHERE event_id=? AND cldbid=?`, e.ID, id)
+	}
+	return ids
+}
+
+// SetRSVPStatus setzt den Status explizit (Approval-Queue).
+func (s *Store) SetRSVPStatus(eventID int64, cldbid, status string) error {
+	_, err := s.db.Exec(`UPDATE rsvps SET status=? WHERE event_id=? AND cldbid=?`,
+		status, eventID, cldbid)
+	return err
+}
+
+// GetRSVP laedt eine Anmeldung (nil wenn nicht vorhanden).
+func (s *Store) GetRSVP(eventID int64, cldbid string) (*RSVP, error) {
+	row := s.db.QueryRow(`SELECT event_id,cldbid,name,state,role,status,
+		note,attended,updated_ts FROM rsvps
+		WHERE event_id=? AND cldbid=?`, eventID, cldbid)
+	r, err := scanRSVP(row)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return r, err
 }
 
 // ListRSVPs liefert alle Anmeldungen eines Events.
 func (s *Store) ListRSVPs(eventID int64) ([]RSVP, error) {
-	rows, err := s.db.Query(`SELECT event_id,cldbid,name,state,note,updated_ts
-		FROM rsvps WHERE event_id=? ORDER BY state,updated_ts`, eventID)
+	rows, err := s.db.Query(`SELECT event_id,cldbid,name,state,role,status,
+		note,attended,updated_ts FROM rsvps WHERE event_id=?
+		ORDER BY state,updated_ts`, eventID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []RSVP
 	for rows.Next() {
-		var r RSVP
-		if err := rows.Scan(&r.EventID, &r.Cldbid, &r.Name, &r.State,
-			&r.Note, &r.UpdatedTS); err != nil {
+		r, err := scanRSVP(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, r)
+		out = append(out, *r)
+	}
+	return out, rows.Err()
+}
+
+// MarkAttended setzt das attended-Flag.
+func (s *Store) MarkAttended(eventID int64, cldbid string) error {
+	_, err := s.db.Exec(`UPDATE rsvps SET attended=1
+		WHERE event_id=? AND cldbid=?`, eventID, cldbid)
+	return err
+}
+
+// AttendanceStats: vergangene Events mit Anwesenheitsquote
+// (Name, Datum, Zugesagte, davon anwesend).
+func (s *Store) AttendanceStats(nowTS int64) ([]struct {
+	Event     Event
+	SignedUp  int
+	Attended  int
+}, error) {
+	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
+		WHERE state='open' AND start_ts + duration_min*60 <= ?
+		ORDER BY start_ts DESC LIMIT 50`, nowTS)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []struct {
+		Event    Event
+		SignedUp int
+		Attended int
+	}
+	for rows.Next() {
+		e, err := scanEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		var su, at int
+		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=? AND state='yes'`,
+			e.ID).Scan(&su)
+		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=? AND attended=1`,
+			e.ID).Scan(&at)
+		out = append(out, struct {
+			Event    Event
+			SignedUp int
+			Attended int
+		}{*e, su, at})
+	}
+	return out, rows.Err()
+}
+
+// ---------- Templates ----------
+
+func (s *Store) CreateTemplate(t *Template) (int64, error) {
+	r, err := s.db.Exec(`INSERT INTO templates
+		(name,type,duration_min,max_attendees,temp_channel,description)
+		VALUES (?,?,?,?,?,?)`,
+		t.Name, orDefault(t.Type, "raid"), t.DurationMin,
+		t.MaxAttendees, b2i(t.TempChannel), t.Description)
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+func (s *Store) DeleteTemplate(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM templates WHERE id=?`, id)
+	return err
+}
+
+func (s *Store) ListTemplates() ([]Template, error) {
+	rows, err := s.db.Query(`SELECT id,name,type,duration_min,
+		max_attendees,temp_channel,description FROM templates ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Template
+	for rows.Next() {
+		var t Template
+		var tc int
+		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.DurationMin,
+			&t.MaxAttendees, &tc, &t.Description); err != nil {
+			return nil, err
+		}
+		t.TempChannel = tc == 1
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ---------- Bans ----------
+
+// IsBanned: globale oder Event-Sperre vorhanden?
+func (s *Store) IsBanned(cldbid string, eventID int64) bool {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM bans
+		WHERE cldbid=? AND (event_id=0 OR event_id=?)`,
+		cldbid, eventID).Scan(&n)
+	return n > 0
+}
+
+func (s *Store) AddBan(b *Ban) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO bans
+		(cldbid,event_id,reason) VALUES (?,?,?)`,
+		b.Cldbid, b.EventID, b.Reason)
+	return err
+}
+
+func (s *Store) RemoveBan(cldbid string, eventID int64) error {
+	_, err := s.db.Exec(`DELETE FROM bans WHERE cldbid=? AND event_id=?`,
+		cldbid, eventID)
+	return err
+}
+
+func (s *Store) ListBans() ([]Ban, error) {
+	rows, err := s.db.Query(`SELECT cldbid,event_id,reason FROM bans
+		ORDER BY event_id,cldbid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Ban
+	for rows.Next() {
+		var b Ban
+		if err := rows.Scan(&b.Cldbid, &b.EventID, &b.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
 	}
 	return out, rows.Err()
 }
@@ -232,16 +466,31 @@ type scanner interface {
 
 func scanEvent(row scanner) (*Event, error) {
 	var e Event
-	var tc, rem int
-	err := row.Scan(&e.ID, &e.Title, &e.Description, &e.StartTS,
-		&e.DurationMin, &e.ChannelName, &tc, &e.ChannelCid,
-		&e.CreatedBy, &e.CreatedTS, &e.RemindMin, &rem, &e.State)
+	var tc, ap, rem, pk int
+	err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Type,
+		&e.StartTS, &e.DurationMin, &e.ChannelName, &tc,
+		&e.ChannelCid, &e.MaxAttendees, &ap, &e.CreatedBy,
+		&e.CreatedTS, &e.RemindMin, &rem, &pk, &e.State)
 	if err != nil {
 		return nil, err
 	}
 	e.TempChannel = tc == 1
+	e.Approve = ap == 1
 	e.Reminded = rem == 1
+	e.Poked = pk == 1
 	return &e, nil
+}
+
+func scanRSVP(row scanner) (*RSVP, error) {
+	var r RSVP
+	var at int
+	err := row.Scan(&r.EventID, &r.Cldbid, &r.Name, &r.State, &r.Role,
+		&r.Status, &r.Note, &at, &r.UpdatedTS)
+	if err != nil {
+		return nil, err
+	}
+	r.Attended = at == 1
+	return &r, nil
 }
 
 func b2i(b bool) int {
@@ -251,20 +500,31 @@ func b2i(b bool) int {
 	return 0
 }
 
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
+
 const schema = `
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT 'raid',
   start_ts INTEGER NOT NULL,
   duration_min INTEGER NOT NULL DEFAULT 60,
   channel_name TEXT NOT NULL DEFAULT '',
   temp_channel INTEGER NOT NULL DEFAULT 0,
   channel_cid INTEGER NOT NULL DEFAULT 0,
+  max_attendees INTEGER NOT NULL DEFAULT 0,
+  approve INTEGER NOT NULL DEFAULT 0,
   created_by TEXT NOT NULL DEFAULT '',
   created_ts INTEGER NOT NULL,
   remind_min INTEGER NOT NULL DEFAULT 15,
   reminded INTEGER NOT NULL DEFAULT 0,
+  poked INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'open'
 );
 CREATE TABLE IF NOT EXISTS rsvps (
@@ -272,9 +532,39 @@ CREATE TABLE IF NOT EXISTS rsvps (
   cldbid TEXT NOT NULL,
   name TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'confirmed',
   note TEXT NOT NULL DEFAULT '',
+  attended INTEGER NOT NULL DEFAULT 0,
   updated_ts INTEGER NOT NULL,
   PRIMARY KEY (event_id, cldbid)
 );
+CREATE TABLE IF NOT EXISTS templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'raid',
+  duration_min INTEGER NOT NULL DEFAULT 120,
+  max_attendees INTEGER NOT NULL DEFAULT 0,
+  temp_channel INTEGER NOT NULL DEFAULT 1,
+  description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS bans (
+  cldbid TEXT NOT NULL,
+  event_id INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (cldbid, event_id)
+);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `
+
+// migrations: ALTER fuer DBs aus der Geruest-Version
+// (Fehler wie "duplicate column" werden ignoriert).
+var migrations = []string{
+	`ALTER TABLE events ADD COLUMN type TEXT NOT NULL DEFAULT 'raid'`,
+	`ALTER TABLE events ADD COLUMN max_attendees INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE events ADD COLUMN approve INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE events ADD COLUMN poked INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE rsvps ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE rsvps ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'`,
+	`ALTER TABLE rsvps ADD COLUMN attended INTEGER NOT NULL DEFAULT 0`,
+}

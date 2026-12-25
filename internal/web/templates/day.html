@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Date}} — RaidCal</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<main>
+{{if not .Events}}
+  <p class="empty">Keine Events an diesem Tag.</p>
+{{else}}
+<table>
+  <thead><tr><th></th><th>Event</th><th>Start</th><th>Dauer</th>
+    <th>✅</th><th>❔</th><th>❌</th><th>Ich</th></tr></thead>
+  <tbody>
+  {{range .Events}}
+  <tr class="{{if ne .State "open"}}cancelled{{end}}">
+    <td>{{.Icon}}</td>
+    <td><a href="/e/{{.ID}}">{{.Title}}</a></td>
+    <td>{{.StartStr}}</td>
+    <td>{{.DurationMin}} min</td>
+    <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
+    <td>{{.MyState}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+</main>
+</body>
+</html>

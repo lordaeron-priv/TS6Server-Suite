@@ -35,16 +35,23 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	if e.State != "open" {
 		sb.WriteString(" [" + e.State + "]")
 	}
-	var yes, no, maybe []string
+	if e.MaxAttendees > 0 {
+		sb.WriteString(fmt.Sprintf(" [Limit %d]", e.MaxAttendees))
+	}
+	var yes, standby, pending, no, maybe []string
 	for _, r := range rsvps {
-		s := r.Name
+		s := r.Name + roleTag(r.Role)
 		if r.Note != "" {
 			s += " (" + r.Note + ")"
 		}
-		switch r.State {
-		case "yes":
+		switch {
+		case r.State == "yes" && r.Status == "standby":
+			standby = append(standby, s)
+		case r.State == "yes" && r.Status == "pending":
+			pending = append(pending, s)
+		case r.State == "yes":
 			yes = append(yes, s)
-		case "no":
+		case r.State == "no":
 			no = append(no, s)
 		default:
 			maybe = append(maybe, s)
@@ -56,7 +63,22 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 		}
 	}
 	put("✅", yes)
+	put("⏳", standby)
+	put("🕐", pending)
 	put("❔", maybe)
 	put("❌", no)
 	return sb.String()
+}
+
+// roleTag = kurzes Rollen-Symbol hinter dem Namen.
+func roleTag(r string) string {
+	switch r {
+	case "tank":
+		return " 🛡"
+	case "heal":
+		return " ✚"
+	case "dps":
+		return " ⚔"
+	}
+	return ""
 }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vorlagen — RaidCal</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><h1>Event-Vorlagen</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<main>
+{{if .Templates}}
+<table><thead><tr><th></th><th>Name</th><th>Typ</th><th>Dauer</th>
+  <th>Max</th><th>Temp</th><th></th></tr></thead>
+<tbody>{{range .Templates}}
+<tr><td>{{icon .Type}}</td><td>{{.Name}}</td><td>{{.Type}}</td>
+  <td>{{.DurationMin}} min</td><td>{{.MaxAttendees}}</td>
+  <td>{{if .TempChannel}}✓{{end}}</td>
+  <td><form method="post" action="/templates/{{.ID}}/delete">
+    <button class="btn mini no">✗</button></form></td></tr>
+{{end}}</tbody></table>
+{{else}}<p class="empty">Keine Vorlagen.</p>{{end}}
+
+<h2>Neue Vorlage</h2>
+<form method="post" action="/templates" class="editform">
+  <label>Name <input name="name" required autofocus></label>
+  <label>Typ <select name="type">
+    {{range .Types}}<option value="{{.}}">{{icon .}} {{.}}</option>{{end}}
+  </select></label>
+  <label>Dauer (min) <input type="number" name="duration" value="120" min="1"></label>
+  <label>Max. Teilnehmer (0=∞) <input type="number" name="max_attendees" value="0" min="0"></label>
+  <label><input type="checkbox" name="temp_channel" checked> Temp-Channel</label>
+  <label>Beschreibung <textarea name="description"></textarea></label>
+  <button class="btn">Speichern</button>
+</form>
+</main>
+</body>
+</html>

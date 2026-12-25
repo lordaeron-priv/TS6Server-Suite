@@ -99,21 +99,30 @@ func (s *Sync) buildDescription() string {
 	}
 	for _, e := range evs {
 		rsvps, _ := s.st.ListRSVPs(e.ID)
-		var yes, maybe, no int
+		var yes, maybe, no, sb2 int
 		for _, r := range rsvps {
-			switch r.State {
-			case "yes":
+			switch {
+			case r.State == "yes" && r.Status == "confirmed":
 				yes++
-			case "maybe":
+			case r.State == "yes" && r.Status == "standby":
+				sb2++
+			case r.State == "maybe":
 				maybe++
-			case "no":
+			case r.State == "no":
 				no++
 			}
 		}
-		sb.WriteString(fmt.Sprintf("[b]#%d %s[/b]  —  %s (%d min)   ✅ %d  ❔ %d  ❌ %d\n",
-			e.ID, bbEscape(e.Title),
+		line := fmt.Sprintf("[b]%s #%d %s[/b]  —  %s (%d min)   ✅ %d",
+			icon(e.Type), e.ID, bbEscape(e.Title),
 			time.Unix(e.StartTS, 0).Format("02.01. 15:04"),
-			e.DurationMin, yes, maybe, no))
+			e.DurationMin, yes)
+		if e.MaxAttendees > 0 {
+			line += fmt.Sprintf("/%d", e.MaxAttendees)
+		}
+		if sb2 > 0 {
+			line += fmt.Sprintf("  ⏳ %d", sb2)
+		}
+		sb.WriteString(line + fmt.Sprintf("  ❔ %d  ❌ %d\n", maybe, no))
 	}
 	return sb.String()
 }
@@ -165,6 +174,21 @@ func (s *Sync) DeleteTempChannel(cid int64) {
 	s.q.Exec((&query.Command{Name: "channeldelete"}).
 		P("cid", fmt.Sprint(cid)).
 		P("force", "1"))
+}
+
+// icon = Emoji pro Event-Typ (gleiche Map wie web.iconOf).
+func icon(t string) string {
+	switch t {
+	case "dungeon":
+		return "🕳"
+	case "pvp":
+		return "⚔"
+	case "social":
+		return "🍺"
+	case "meeting":
+		return "📋"
+	}
+	return "🛡"
 }
 
 // bbEscape — BB-Markup sicher (eckige Klammern neutralisieren).

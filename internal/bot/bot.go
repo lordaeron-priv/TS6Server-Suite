@@ -219,18 +219,22 @@ func (b *Bot) cmdRSVP(cldbid, nick string, args []string) string {
 	if !ok {
 		return i18n.T(b.lang, "rsvp_bad_state")
 	}
-	note := ""
-	if len(args) > stateIdx+1 {
-		note = strings.Join(args[stateIdx+1:], " ")
+	rest := args[stateIdx+1:]
+	role := parseRole(rest)
+	if role != "" {
+		rest = rest[1:]
 	}
-	return b.setRSVP(id, cldbid, nick, state, note)
+	return b.setRSVP(id, cldbid, nick, state, role,
+		strings.Join(rest, " "))
 }
 
-// cmdQuick = Kurzform !ja/!nein/!vll [id].
+// cmdQuick = Kurzform !ja/!nein/!vll [id] [rolle].
 func (b *Bot) cmdQuick(cldbid, nick, state string, args []string) string {
 	var id int64
+	argIdx := 0
 	if v, ok := atoiArg(args, 0); ok {
 		id = v
+		argIdx = 1
 	} else {
 		e, err := b.nextEvent()
 		if err != nil {
@@ -238,23 +242,83 @@ func (b *Bot) cmdQuick(cldbid, nick, state string, args []string) string {
 		}
 		id = e.ID
 	}
-	return b.setRSVP(id, cldbid, nick, state, "")
+	role := ""
+	if argIdx < len(args) {
+		role = parseRole(args[argIdx:])
+		if role != "" {
+			argIdx++
+		}
+	}
+	return b.setRSVP(id, cldbid, nick, state, role,
+		strings.Join(args[argIdx:], " "))
 }
 
-func (b *Bot) setRSVP(id int64, cldbid, nick, state, note string) string {
-	if _, err := b.st.GetEvent(id); err != nil {
+// parseRole erkennt tank|heal|dps (+t|h|dd) als erstes Argument.
+func parseRole(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	switch strings.ToLower(args[0]) {
+	case "tank", "t":
+		return "tank"
+	case "heal", "healer", "h", "heiler":
+		return "heal"
+	case "dps", "dd":
+		return "dps"
+	}
+	return ""
+}
+
+func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, note string) string {
+	e, err := b.st.GetEvent(id)
+	if err != nil {
 		return i18n.T(b.lang, "event_not_found", id)
+	}
+	if b.st.IsBanned(cldbid, id) {
+		return i18n.T(b.lang, "rsvp_banned")
+	}
+	status := "confirmed"
+	if state == "yes" {
+		status = b.st.ResolveStatus(e)
 	}
 	if err := b.st.SetRSVP(&store.RSVP{
 		EventID: id, Cldbid: cldbid, Name: nick, State: state,
-		Note: note, UpdatedTS: time.Now().Unix(),
+		Role: role, Status: status, Note: note,
+		UpdatedTS: time.Now().Unix(),
 	}); err != nil {
 		return "db error"
+	}
+	// Nachruecken: freie Plaetze → aelteste Standby-User informieren
+	for _, dbid := range b.st.PromoteStandby(e) {
+		b.pmCldbid(dbid, i18n.T(b.lang, "promoted", id, e.Title))
 	}
 	if b.OnChange != nil {
 		go b.OnChange()
 	}
+	switch status {
+	case "standby":
+		return i18n.T(b.lang, "rsvp_standby", id)
+	case "pending":
+		return i18n.T(b.lang, "rsvp_pending", id)
+	}
 	return i18n.T(b.lang, "rsvp_saved", id, state)
+}
+
+// pmCldbid schickt eine PM an eine cldbid, falls online.
+func (b *Bot) pmCldbid(cldbid, msg string) {
+	res := b.q.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
+	if !res.OK {
+		return
+	}
+	for _, row := range res.Rows {
+		if row["client_type"] == "1" {
+			continue
+		}
+		if row["client_database_id"] == cldbid {
+			b.q.SendPM(row["clid"], msg)
+			return
+		}
+	}
 }
 
 // cmdKalender: Einmal-Token → Login-Link per PM.

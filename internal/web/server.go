@@ -1,10 +1,9 @@
-// Package web = eingebettete Browser-UI.
+// Package web = eingebettete Browser-UI (GroupCalendar-Design).
 //
 // Rechtemodell (3 Stufen):
 //   - Gast (nur Lesen)
-//   - verifizierter User (!kalender-Token-Login): RSVP + Events anlegen,
-//     eigene verwalten — abhaengig von planner/admin-Rechten aus sgs
-//   - Admin (admin_token oder sg-Admin): alles
+//   - verifizierter User (!kalender-Token-Login): RSVP + Rolle waehlen
+//   - Planner/Admin (sgs/admin_token): Events, Templates, Approval, Bans
 package web
 
 import (
@@ -39,6 +38,12 @@ type session struct {
 	expires      time.Time
 }
 
+// EventTypes = waehlbare Icons (GC-Vorbild).
+var EventTypes = []string{"raid", "dungeon", "pvp", "social", "meeting"}
+
+// Roles = waehlbare Rollen beim RSVP.
+var Roles = []string{"tank", "heal", "dps"}
+
 // Server = HTTP-UI.
 type Server struct {
 	cfg *config.Config
@@ -54,7 +59,11 @@ type Server struct {
 
 func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 	log *slog.Logger) (*Server, error) {
-	tpl, err := template.ParseFS(content, "templates/*.html")
+	tpl, err := template.New("").Funcs(template.FuncMap{
+		"icon":    iconOf,
+		"roleTag": roleTag,
+		"seq":     seq,
+	}).ParseFS(content, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("templates: %w", err)
 	}
@@ -62,18 +71,63 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 		sessions: map[string]session{}}, nil
 }
 
+func iconOf(t string) string {
+	switch t {
+	case "dungeon":
+		return "🕳"
+	case "pvp":
+		return "⚔"
+	case "social":
+		return "🍺"
+	case "meeting":
+		return "📋"
+	default:
+		return "🛡"
+	}
+}
+
+func roleTag(r string) string {
+	switch r {
+	case "tank":
+		return "🛡"
+	case "heal":
+		return "✚"
+	case "dps":
+		return "⚔"
+	}
+	return ""
+}
+
+// seq erzeugt [0..n) fuer Range-Schleifen.
+func seq(n int) []int {
+	o := make([]int, n)
+	for i := range o {
+		o[i] = i
+	}
+	return o
+}
+
 // Run startet den HTTP-Server (blockierend — via go).
 func (s *Server) Run() error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(content))
-	mux.HandleFunc("GET /{$}", s.list)
+	mux.HandleFunc("GET /{$}", s.month)
+	mux.HandleFunc("GET /day", s.day)
+	mux.HandleFunc("GET /stats", s.stats)
 	mux.HandleFunc("GET /e/{id}", s.detail)
 	mux.HandleFunc("POST /e/{id}/rsvp", s.rsvp)
+	mux.HandleFunc("POST /e/{id}/moderate", s.gated(s.moderate))
 	mux.HandleFunc("GET /auth", s.auth)
 	mux.HandleFunc("GET /new", s.gated(s.newForm))
 	mux.HandleFunc("POST /new", s.gated(s.create))
 	mux.HandleFunc("POST /e/{id}/edit", s.gated(s.edit))
 	mux.HandleFunc("POST /e/{id}/delete", s.gated(s.del))
+	mux.HandleFunc("GET /templates", s.gated(s.templates))
+	mux.HandleFunc("POST /templates", s.gated(s.templateSave))
+	mux.HandleFunc("POST /templates/{id}/delete", s.gated(s.templateDel))
+	mux.HandleFunc("GET /bans", s.gated(s.bans))
+	mux.HandleFunc("POST /bans", s.gated(s.banSave))
+	mux.HandleFunc("POST /bans/{cldbid}/{event}/delete", s.gated(s.banDel))
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -161,7 +215,6 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		// nick+token-Pfad (ohne klickbaren Link, z.B. PublicURL leer)
 		nick := strings.TrimSpace(r.FormValue("nick"))
 		if cldbid, n, sgs, ok := s.bot.RedeemToken(tok); ok &&
 			strings.EqualFold(n, nick) {
@@ -193,7 +246,8 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if _, err := s.st.GetEvent(id); err != nil {
+	e, err := s.st.GetEvent(id)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -202,77 +256,236 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad state", http.StatusBadRequest)
 		return
 	}
-	if err := s.st.SetRSVP(&store.RSVP{
+	if s.st.IsBanned(se.cldbid, id) {
+		http.Error(w, "du bist fuer dieses Event gesperrt",
+			http.StatusForbidden)
+		return
+	}
+	role := r.FormValue("role")
+	validRole := role == ""
+	for _, rl := range Roles {
+		if rl == role {
+			validRole = true
+		}
+	}
+	if !validRole {
+		role = ""
+	}
+	rv := &store.RSVP{
 		EventID: id, Cldbid: se.cldbid, Name: se.nick, State: state,
-		Note: strings.TrimSpace(r.FormValue("note")),
+		Role: role, Note: strings.TrimSpace(r.FormValue("note")),
 		UpdatedTS: time.Now().Unix(),
-	}); err != nil {
+	}
+	if state == "yes" {
+		rv.Status = s.st.ResolveStatus(e)
+	} else {
+		rv.Status = "confirmed"
+	}
+	if err := s.st.SetRSVP(rv); err != nil {
 		http.Error(w, "db", http.StatusInternalServerError)
 		return
 	}
+	s.st.PromoteStandby(e)
 	s.changed()
 	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
 }
 
-// ---------- Views ----------
+// moderate = Planner-Aktionen auf RSVPs: approve/deny/kick.
+func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	e, err := s.st.GetEvent(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	cldbid := r.FormValue("cldbid")
+	switch r.FormValue("op") {
+	case "approve":
+		status := "confirmed"
+		if e.MaxAttendees > 0 &&
+			s.st.ResolveStatus(e) == "standby" {
+			status = "standby"
+		}
+		s.st.SetRSVPStatus(id, cldbid, status)
+	case "deny":
+		s.st.SetRSVPStatus(id, cldbid, "denied")
+	case "kick":
+		s.st.SetRSVPStatus(id, cldbid, "denied")
+	}
+	s.st.PromoteStandby(e)
+	s.changed()
+	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
+}
+
+// ---------- ViewModels ----------
 
 type vm struct {
-	Events    []eventVM
 	LoggedIn  bool
 	CanPlan   bool
+	CanEdit   bool
 	Nick      string
 	PublicURL string
+	Types     []string
+	Roles     []string
+	Templates []store.Template
+}
+
+func (s *Server) baseVM(r *http.Request) vm {
+	se, ok := s.getSession(r)
+	tpls, _ := s.st.ListTemplates()
+	return vm{LoggedIn: ok, Nick: se.nick,
+		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
+		Types: EventTypes, Roles: Roles, Templates: tpls}
 }
 
 type eventVM struct {
 	store.Event
+	Icon       string
 	StartStr   string
-	StartLocal string // datetime-local fuer Edit-Form
-	Yes        int
-	Maybe      int
-	No         int
-	MyState    string // RSVP des eingeloggten Users
-	RSVPs      []store.RSVP
+	StartLocal string
+	Yes, Maybe, No, Pending, Standby int
+	MyState    string
+	MyRole     string
+	Confirmed  []store.RSVP
+	StandbyL   []store.RSVP
+	PendingL   []store.RSVP
+	MaybeL     []store.RSVP
+	NoL        []store.RSVP
 }
 
 func (s *Server) toVM(e store.Event, se session) eventVM {
 	rsvps, _ := s.st.ListRSVPs(e.ID)
-	v := eventVM{Event: e,
+	v := eventVM{Event: e, Icon: iconOf(e.Type),
 		StartStr:   time.Unix(e.StartTS, 0).Format("02.01.2006 15:04"),
-		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04"),
-		RSVPs:      rsvps}
+		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04")}
 	for _, r := range rsvps {
-		switch r.State {
-		case "yes":
-			v.Yes++
-		case "maybe":
-			v.Maybe++
-		case "no":
-			v.No++
-		}
 		if r.Cldbid == se.cldbid {
-			v.MyState = r.State
+			v.MyState, v.MyRole = r.State, r.Role
+		}
+		switch {
+		case r.State == "yes" && r.Status == "confirmed":
+			v.Yes++
+			v.Confirmed = append(v.Confirmed, r)
+		case r.State == "yes" && r.Status == "standby":
+			v.Standby++
+			v.StandbyL = append(v.StandbyL, r)
+		case r.Status == "pending":
+			v.Pending++
+			v.PendingL = append(v.PendingL, r)
+		case r.State == "maybe":
+			v.Maybe++
+			v.MaybeL = append(v.MaybeL, r)
+		case r.State == "no":
+			v.No++
+			v.NoL = append(v.NoL, r)
 		}
 	}
 	return v
 }
 
-func (s *Server) baseVM(r *http.Request) vm {
-	se, ok := s.getSession(r)
-	m := vm{LoggedIn: ok, Nick: se.nick,
-		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL}
-	return m
+// ---------- Monatsgitter ----------
+
+type monthVM struct {
+	vm
+	Title    string
+	PrevYM   string
+	NextYM   string
+	Weeks    [][]dayCell
+	Weekdays []string
 }
 
-func (s *Server) list(w http.ResponseWriter, r *http.Request) {
+type dayCell struct {
+	Day     int    // 0 = Fuellzelle ausserhalb des Monats
+	Date    string // YYYY-MM-DD
+	Today   bool
+	Events  []cellEvent
+}
+
+type cellEvent struct {
+	ID    int64
+	Icon  string
+	Title string
+	Time  string
+}
+
+func (s *Server) month(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	year, mon := now.Year(), int(now.Month())
+	if y, err := strconv.Atoi(r.URL.Query().Get("y")); err == nil {
+		year = y
+	}
+	if m, err := strconv.Atoi(r.URL.Query().Get("m")); err == nil &&
+		m >= 1 && m <= 12 {
+		mon = m
+	}
+	first := time.Date(year, time.Month(mon), 1, 0, 0, 0, 0, time.Local)
+	next := first.AddDate(0, 1, 0)
+	prev := first.AddDate(0, -1, 0)
+
+	evs, _ := s.st.EventsInRange(first.Unix(), next.Unix())
+	byDay := map[int][]cellEvent{}
+	for _, e := range evs {
+		d := time.Unix(e.StartTS, 0).Day()
+		byDay[d] = append(byDay[d], cellEvent{
+			ID: e.ID, Icon: iconOf(e.Type), Title: e.Title,
+			Time: time.Unix(e.StartTS, 0).Format("15:04")})
+	}
+
+	// Montag-basiertes Gitter
+	offset := (int(first.Weekday()) + 6) % 7
+	days := next.AddDate(0, 0, -1).Day()
+	var cells []dayCell
+	for i := 0; i < offset; i++ {
+		cells = append(cells, dayCell{})
+	}
+	for d := 1; d <= days; d++ {
+		dt := time.Date(year, time.Month(mon), d, 0, 0, 0, 0, time.Local)
+		cells = append(cells, dayCell{
+			Day: d, Date: dt.Format("2006-01-02"),
+			Today:  dt.Format("2006-01-02") == now.Format("2006-01-02"),
+			Events: byDay[d],
+		})
+	}
+	var weeks [][]dayCell
+	for i := 0; i < len(cells); i += 7 {
+		end := i + 7
+		if end > len(cells) {
+			end = len(cells)
+		}
+		weeks = append(weeks, cells[i:end])
+	}
+	m := monthVM{vm: s.baseVM(r),
+		Title:  first.Format("January 2006"),
+		PrevYM: fmt.Sprintf("y=%d&m=%d", prev.Year(), int(prev.Month())),
+		NextYM: fmt.Sprintf("y=%d&m=%d", next.Year(), int(next.Month())),
+		Weeks:  weeks,
+		Weekdays: []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}}
+	s.tpl.ExecuteTemplate(w, "month.html", m)
+}
+
+// ---------- Tagesansicht ----------
+
+func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 	se, _ := s.getSession(r)
-	evs, _ := s.st.ListEvents(0, se.admin)
-	m := s.baseVM(r)
+	ds := r.URL.Query().Get("d")
+	d0, err := time.ParseInLocation("2006-01-02", ds, time.Local)
+	if err != nil {
+		d0 = time.Now().Truncate(24 * time.Hour)
+	}
+	d1 := d0.AddDate(0, 0, 1)
+	evs, _ := s.st.EventsInRange(d0.Unix(), d1.Unix())
+	m := struct {
+		vm
+		Date   string
+		Events []eventVM
+	}{s.baseVM(r), d0.Format("Monday, 02.01.2006"), nil}
 	for _, e := range evs {
 		m.Events = append(m.Events, s.toVM(e, se))
 	}
-	s.tpl.ExecuteTemplate(w, "list.html", m)
+	s.tpl.ExecuteTemplate(w, "day.html", m)
 }
+
+// ---------- Detail ----------
 
 func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	se, _ := s.getSession(r)
@@ -282,21 +495,101 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.tpl.ExecuteTemplate(w, "detail.html", struct {
+	m := struct {
+		vm
 		eventVM
-		LoggedIn  bool
-		CanPlan   bool
-		CanEdit   bool // Ersteller oder Admin
-		Nick      string
-		PublicURL string
-	}{s.toVM(*e, se), se.cldbid != "" || se.admin,
-		se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs),
-		se.admin || e.CreatedBy == se.cldbid,
-		se.nick, s.cfg.Web.PublicURL})
+	}{s.baseVM(r), s.toVM(*e, se)}
+	m.LoggedIn = se.cldbid != "" || se.admin
+	m.CanEdit = se.admin || e.CreatedBy == se.cldbid
+	m.CanPlan = se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs)
+	s.tpl.ExecuteTemplate(w, "detail.html", m)
 }
 
+// ---------- Statistik ----------
+
+func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	rows, _ := s.st.AttendanceStats(time.Now().Unix())
+	type row struct {
+		Icon     string
+		Title    string
+		Date     string
+		SignedUp int
+		Attended int
+	}
+	m := struct {
+		vm
+		Rows []row
+	}{vm: s.baseVM(r)}
+	for _, rr := range rows {
+		m.Rows = append(m.Rows, row{
+			Icon: iconOf(rr.Event.Type), Title: rr.Event.Title,
+			Date: time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
+			SignedUp: rr.SignedUp, Attended: rr.Attended})
+	}
+	s.tpl.ExecuteTemplate(w, "stats.html", m)
+}
+
+// ---------- Templates ----------
+
+func (s *Server) templates(w http.ResponseWriter, r *http.Request) {
+	s.tpl.ExecuteTemplate(w, "templates.html", s.baseVM(r))
+}
+
+func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
+	dur, _ := strconv.Atoi(r.FormValue("duration"))
+	max, _ := strconv.Atoi(r.FormValue("max_attendees"))
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" || dur <= 0 {
+		http.Error(w, "invalid", http.StatusBadRequest)
+		return
+	}
+	s.st.CreateTemplate(&store.Template{
+		Name: name, Type: r.FormValue("type"), DurationMin: dur,
+		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
+		Description: strings.TrimSpace(r.FormValue("description"))})
+	http.Redirect(w, r, "/templates", http.StatusSeeOther)
+}
+
+func (s *Server) templateDel(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	s.st.DeleteTemplate(id)
+	http.Redirect(w, r, "/templates", http.StatusSeeOther)
+}
+
+// ---------- Bans ----------
+
+func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
+	bl, _ := s.st.ListBans()
+	m := struct {
+		vm
+		Bans []store.Ban
+	}{vm: s.baseVM(r), Bans: bl}
+	s.tpl.ExecuteTemplate(w, "bans.html", m)
+}
+
+func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {
+	cldbid := strings.TrimSpace(r.FormValue("cldbid"))
+	if cldbid == "" {
+		http.Error(w, "cldbid fehlt", http.StatusBadRequest)
+		return
+	}
+	evID, _ := strconv.ParseInt(r.FormValue("event_id"), 10, 64)
+	s.st.AddBan(&store.Ban{Cldbid: cldbid, EventID: evID,
+		Reason: strings.TrimSpace(r.FormValue("reason"))})
+	http.Redirect(w, r, "/bans", http.StatusSeeOther)
+}
+
+func (s *Server) banDel(w http.ResponseWriter, r *http.Request) {
+	evID, _ := strconv.ParseInt(r.PathValue("event"), 10, 64)
+	s.st.RemoveBan(r.PathValue("cldbid"), evID)
+	http.Redirect(w, r, "/bans", http.StatusSeeOther)
+}
+
+// ---------- Create/Edit/Delete ----------
+
 func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
-	s.tpl.ExecuteTemplate(w, "form.html", s.baseVM(r))
+	m := s.baseVM(r)
+	s.tpl.ExecuteTemplate(w, "form.html", m)
 }
 
 func (s *Server) create(w http.ResponseWriter, r *http.Request) {
@@ -371,11 +664,14 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 		e = &store.Event{CreatedTS: time.Now().Unix()}
 	}
 	e.Title = title
+	e.Type = r.FormValue("type")
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
 	e.Description = strings.TrimSpace(r.FormValue("description"))
 	e.ChannelName = strings.TrimSpace(r.FormValue("channel_name"))
 	e.TempChannel = r.FormValue("temp_channel") == "on"
+	e.Approve = r.FormValue("approve") == "on"
+	e.MaxAttendees, _ = strconv.Atoi(r.FormValue("max_attendees"))
 	if rm, err := strconv.Atoi(r.FormValue("remind_min")); err == nil && rm >= 0 {
 		e.RemindMin = rm
 	} else if e.RemindMin == 0 {

@@ -201,8 +201,10 @@ func (c *Client) readLoop(out interface{ Read([]byte) (int, error) }) {
 			continue // Banner
 		}
 		c.mu.Lock()
-		if n := len(c.inflight); n > 0 {
-			c.inflight[n-1].rows = append(c.inflight[n-1].rows,
+		if len(c.inflight) > 0 {
+			// FIFO: Zeilen gehoeren zum AELTESTEN ausstehenden
+			// Request (seine Antwort laeuft gerade).
+			c.inflight[0].rows = append(c.inflight[0].rows,
 				parseRows(line)...)
 		}
 		c.mu.Unlock()

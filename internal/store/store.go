@@ -266,6 +266,11 @@ func (s *Store) countConfirmed(eventID int64) int {
 	return n
 }
 
+// ConfirmedCount = Anzahl bestaetigter Zusagen (fuer Approval-Limit).
+func (s *Store) ConfirmedCount(eventID int64) int {
+	return s.countConfirmed(eventID)
+}
+
 // PromoteStandby rueckt aelteste Standby-Anmeldungen nach, wenn
 // Plaetze frei werden (nach Abmeldung/Deny). Liefert beförderte
 // cldbids (fuer PM-Benachrichtigung).
@@ -369,7 +374,8 @@ func (s *Store) AttendanceStats(nowTS int64) ([]struct {
 			return nil, err
 		}
 		var su, at int
-		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=? AND state='yes'`,
+		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=?
+			AND state='yes' AND status IN ('confirmed','standby')`,
 			e.ID).Scan(&su)
 		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=? AND attended=1`,
 			e.ID).Scan(&at)

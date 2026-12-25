@@ -53,6 +53,11 @@ func (s *Sync) RenderChannel() {
 		}
 		s.log.Info("Kalender-Channel angelegt", "cid", cid)
 	}
+	// Session ueber die cid informieren (wenn sie kanalantworten
+	// kann — wurde der Channel erst jetzt angelegt, war sie "").
+	if setter, ok := s.q.(interface{ SetCalCid(string) }); ok {
+		setter.SetCalCid(fmt.Sprint(cid))
+	}
 	desc := s.buildDescription()
 	// Beschreibung nur setzen wenn geaendert (Query-Verschleiss sparen)
 	r := s.q.Exec((&query.Command{Name: "channeledit"}).

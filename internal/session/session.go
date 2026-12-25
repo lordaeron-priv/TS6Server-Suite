@@ -94,7 +94,10 @@ func (s *Session) connectOnce() error {
 		len(r.Rows) > 0 {
 		s.selfClid.Store(r.Rows[0]["client_id"])
 	}
-	// In den Kalender-Channel ziehen → sichtbar + Channel-Chat
+	// In den Kalender-Channel ziehen → sichtbar + Channel-Chat.
+	// calCid vorher zuruecksetzen — sonst bleibt bei geloeschtem
+	// Channel eine tote cid aus der vorigen Session stehen.
+	s.calCid.Store("")
 	if cid := s.findChannel(cl, s.cfg.Calendar.ChannelName); cid != "" {
 		s.calCid.Store(cid)
 		if me, _ := s.selfClid.Load().(string); me != "" {
@@ -151,6 +154,10 @@ func (s *Session) CalCid() string {
 	v, _ := s.calCid.Load().(string)
 	return v
 }
+
+// SetCalCid aktualisiert die cid, wenn der Channel nachtraeglich
+// angelegt wurde (syncui findet/legt ihn beim Render).
+func (s *Session) SetCalCid(cid string) { s.calCid.Store(cid) }
 
 // SendChannel sendet Text in einen Channel (targetmode=2).
 func (s *Session) SendChannel(cid, msg string) query.Result {

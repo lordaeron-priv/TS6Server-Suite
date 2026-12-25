@@ -15,7 +15,7 @@
 <tbody>{{range .Rows}}
 <tr><td>{{.Title}}</td><td>{{.Date}}</td>
   <td>{{.SignedUp}}</td><td>{{.Attended}}</td>
-  <td>{{if .SignedUp}}✓{{else}}—{{end}}</td></tr>
+  <td>{{if .SignedUp}}{{.Pct}}%{{else}}—{{end}}</td></tr>
 {{end}}</tbody></table>
 {{else}}<p class="empty">Noch keine vergangenen Events.</p>{{end}}
 </main>

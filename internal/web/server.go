@@ -26,9 +26,11 @@ import (
 //go:embed templates static
 var content embed.FS
 
-// TokenRedeemer = Fassade zum Bot (Einmal-Tokens aus !kalender).
+// TokenRedeemer = Fassade zum Bot (Einmal-Tokens aus !kalender +
+// PM-Versand an cldbids fuer Standby-Nachrueck-Infos).
 type TokenRedeemer interface {
 	RedeemToken(token string) (cldbid, nick string, sgs []string, ok bool)
+	PMUser(cldbid, msg string)
 }
 
 type session struct {
@@ -146,7 +148,11 @@ func (s *Server) getSession(r *http.Request) (session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	se, ok := s.sessions[c.Value]
-	if !ok || time.Now().After(se.expires) {
+	if !ok {
+		return session{}, false
+	}
+	if time.Now().After(se.expires) {
+		delete(s.sessions, c.Value) // expired → ausraeumen
 		return session{}, false
 	}
 	return se, true
@@ -252,6 +258,10 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if e.State != "open" {
+		http.Error(w, "Event ist abgesagt", http.StatusForbidden)
+		return
+	}
 	state := r.FormValue("state")
 	if state != "yes" && state != "no" && state != "maybe" {
 		http.Error(w, "bad state", http.StatusBadRequest)
@@ -282,13 +292,26 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rv.Status = "confirmed"
 	}
+	// Deny ist sticky (nur Planner via moderate hebt auf).
+	if prev, _ := s.st.GetRSVP(id, se.cldbid); prev != nil &&
+		prev.Status == "denied" {
+		rv.Status = "denied"
+	}
 	if err := s.st.SetRSVP(rv); err != nil {
 		http.Error(w, "db", http.StatusInternalServerError)
 		return
 	}
-	s.st.PromoteStandby(e)
+	s.notifyPromoted(s.st.PromoteStandby(e), e)
 	s.changed()
 	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
+}
+
+// notifyPromoted informiert nachgerueckte Standby-User per PM.
+func (s *Server) notifyPromoted(ids []string, e *store.Event) {
+	for _, dbid := range ids {
+		s.bot.PMUser(dbid, fmt.Sprintf(
+			"Du bist nachgerueckt: #%d %s — Platz frei!", e.ID, e.Title))
+	}
 }
 
 // moderate = Planner-Aktionen auf RSVPs: approve/deny/kick.
@@ -302,9 +325,11 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 	cldbid := r.FormValue("cldbid")
 	switch r.FormValue("op") {
 	case "approve":
+		// Limit-Check direkt (ResolveStatus wuerde bei approve-
+		// Events immer "pending" liefern — tote Logik)
 		status := "confirmed"
 		if e.MaxAttendees > 0 &&
-			s.st.ResolveStatus(e) == "standby" {
+			s.st.ConfirmedCount(id) >= e.MaxAttendees {
 			status = "standby"
 		}
 		s.st.SetRSVPStatus(id, cldbid, status)
@@ -313,7 +338,7 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 	case "kick":
 		s.st.SetRSVPStatus(id, cldbid, "denied")
 	}
-	s.st.PromoteStandby(e)
+	s.notifyPromoted(s.st.PromoteStandby(e), e)
 	s.changed()
 	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
 }
@@ -345,6 +370,7 @@ type eventVM struct {
 	Icon       string
 	StartStr   string
 	StartLocal string
+	RSVPs      []store.RSVP
 	Yes, Maybe, No, Pending, Standby int
 	MyState    string
 	MyRole     string
@@ -357,7 +383,7 @@ type eventVM struct {
 
 func (s *Server) toVM(e store.Event, se session) eventVM {
 	rsvps, _ := s.st.ListRSVPs(e.ID)
-	v := eventVM{Event: e, Icon: eicon(e),
+	v := eventVM{Event: e, Icon: eicon(e), RSVPs: rsvps,
 		StartStr:   time.Unix(e.StartTS, 0).Format("02.01.2006 15:04"),
 		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04")}
 	for _, r := range rsvps {
@@ -502,7 +528,8 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		eventVM
 	}{s.baseVM(r), s.toVM(*e, se)}
 	m.LoggedIn = se.cldbid != "" || se.admin
-	m.CanEdit = se.admin || e.CreatedBy == se.cldbid
+	m.CanEdit = se.admin ||
+		(e.CreatedBy != "" && e.CreatedBy == se.cldbid)
 	m.CanPlan = se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs)
 	s.tpl.ExecuteTemplate(w, "detail.html", m)
 }
@@ -512,21 +539,25 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	rows, _ := s.st.AttendanceStats(time.Now().Unix())
 	type row struct {
-		Icon     string
 		Title    string
 		Date     string
 		SignedUp int
 		Attended int
+		Pct      int
 	}
 	m := struct {
 		vm
 		Rows []row
 	}{vm: s.baseVM(r)}
 	for _, rr := range rows {
+		pct := 0
+		if rr.SignedUp > 0 {
+			pct = rr.Attended * 100 / rr.SignedUp
+		}
 		m.Rows = append(m.Rows, row{
-			Icon: eicon(rr.Event), Title: rr.Event.Title,
+			Title: rr.Event.Title,
 			Date: time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
-			SignedUp: rr.SignedUp, Attended: rr.Attended})
+			SignedUp: rr.SignedUp, Attended: rr.Attended, Pct: pct})
 	}
 	s.tpl.ExecuteTemplate(w, "stats.html", m)
 }

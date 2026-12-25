@@ -38,13 +38,15 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	if e.MaxAttendees > 0 {
 		sb.WriteString(fmt.Sprintf(" [Limit %d]", e.MaxAttendees))
 	}
-	var yes, standby, pending, no, maybe []string
+	var yes, standby, pending, no, maybe, denied []string
 	for _, r := range rsvps {
 		s := r.Name + roleTag(r.Role)
 		if r.Note != "" {
 			s += " (" + r.Note + ")"
 		}
 		switch {
+		case r.Status == "denied":
+			denied = append(denied, s)
 		case r.State == "yes" && r.Status == "standby":
 			standby = append(standby, s)
 		case r.State == "yes" && r.Status == "pending":
@@ -67,6 +69,7 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	put("🕐", pending)
 	put("❔", maybe)
 	put("❌", no)
+	put("⛔", denied)
 	return sb.String()
 }
 

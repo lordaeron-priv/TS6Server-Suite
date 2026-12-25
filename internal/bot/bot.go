@@ -281,6 +281,12 @@ func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, note string) string {
 	if state == "yes" {
 		status = b.st.ResolveStatus(e)
 	}
+	// Deny ist sticky: abgelehnte User koennen sich nicht selbst
+	// wieder freischalten — nur Planner (moderate) hebt das auf.
+	if prev, _ := b.st.GetRSVP(id, cldbid); prev != nil &&
+		prev.Status == "denied" {
+		status = "denied"
+	}
 	if err := b.st.SetRSVP(&store.RSVP{
 		EventID: id, Cldbid: cldbid, Name: nick, State: state,
 		Role: role, Status: status, Note: note,
@@ -303,6 +309,9 @@ func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, note string) string {
 	}
 	return i18n.T(b.lang, "rsvp_saved", id, state)
 }
+
+// PMUser = oeffentliche Variante fuer web.TokenRedeemer.
+func (b *Bot) PMUser(cldbid, msg string) { b.pmCldbid(cldbid, msg) }
 
 // pmCldbid schickt eine PM an eine cldbid, falls online.
 func (b *Bot) pmCldbid(cldbid, msg string) {
@@ -373,8 +382,12 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 	if err != nil || dur <= 0 {
 		return i18n.T(b.lang, "usage_add")
 	}
+	title := strings.TrimSpace(parts[0])
+	if title == "" {
+		return i18n.T(b.lang, "usage_add")
+	}
 	e := &store.Event{
-		Title:       strings.TrimSpace(parts[0]),
+		Title:       title,
 		StartTS:     start.Unix(),
 		DurationMin: dur,
 		CreatedBy:   cldbid, // Ersteller-Check (Web) laeuft ueber cldbid
@@ -430,7 +443,9 @@ func countYes(st *store.Store, eventID int64) int {
 	rsvps, _ := st.ListRSVPs(eventID)
 	n := 0
 	for _, r := range rsvps {
-		if r.State == "yes" {
+		// Konsistent zur Channel-Anzeige: pending/denied zaehlen nicht
+		if r.State == "yes" && (r.Status == "confirmed" ||
+			r.Status == "standby") {
 			n++
 		}
 	}

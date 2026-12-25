@@ -183,7 +183,9 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 	online := r.onlineClids()
 	sent := false
 	for _, rv := range rsvps {
-		if rv.State == "no" {
+		// Abgelehnte/wartende Anmeldungen nicht erinnern
+		if rv.State == "no" || rv.Status == "denied" ||
+			rv.Status == "pending" {
 			continue
 		}
 		if clid, ok := online[rv.Cldbid]; ok {
@@ -193,15 +195,30 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 				P("msg", text))
 			sent = sent || res.OK
 		} else {
-			// Offline: messagesend (TS-Offline-Messages)
+			// Offline: messagesend braucht die UNIQUE-ID (cluid),
+			// nicht die numerische cldbid → per clientdbinfo holen
+			uid := r.cluidOf(rv.Cldbid)
+			if uid == "" {
+				continue
+			}
 			res := r.q.Exec((&query.Command{Name: "messagesend"}).
-				P("cluid", rv.Cldbid).
+				P("cluid", uid).
 				P("subject", fmt.Sprintf("RaidCal: %s", e.Title)).
 				P("message", text))
 			sent = sent || res.OK
 		}
 	}
 	return sent
+}
+
+// cluidOf loest cldbid → client_unique_identifier via clientdbinfo.
+func (r *Reminder) cluidOf(cldbid string) string {
+	res := r.q.Exec((&query.Command{Name: "clientdbinfo"}).
+		P("cldbid", cldbid))
+	if !res.OK || len(res.Rows) == 0 {
+		return ""
+	}
+	return res.Rows[0]["client_unique_identifier"]
 }
 
 // onlineClids mappt cldbid → clid der online Clients.

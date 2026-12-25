@@ -27,8 +27,13 @@
   <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
-  <label>{{.Tr "ui.f.icon"}} <input name="icon"
-    placeholder="achievement_boss_illidan"></label>
+  <label>{{.Tr "ui.f.icon"}} <span class="icpick">
+    <select name="icon" onchange="previewIcon(this)">
+      <option value="">{{.Tr "ui.std"}}</option>
+      {{range .Icons}}<option value="{{.}}">{{.}}</option>{{end}}
+    </select>
+    <img class="ic" id="icprev" style="visibility:hidden" alt="">
+  </span></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1"></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
   <label><input type="checkbox" name="temp_channel" checked> {{.Tr "ui.f.tc"}}</label>
@@ -36,6 +41,14 @@
   <button class="btn">{{.Tr "ui.f.save"}}</button>
 </form>
 </main>
+<script>
+function previewIcon(sel){
+  const img = document.getElementById('icprev');
+  if(sel.value){ img.src='/static/icons/'+sel.value+'.jpg';
+    img.style.visibility='visible'; }
+  else img.style.visibility='hidden';
+}
+</script>
 <footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

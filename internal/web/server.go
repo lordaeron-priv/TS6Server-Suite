@@ -116,6 +116,31 @@ var iconNameRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 // iconDir = Platte fuer zusaetzliche Nutzer-Icons (ohne Rebuild).
 const iconDir = "internal/web/static/icons"
 
+// iconNames = alle verfuegbaren Icon-Namen (Embed + Platte), sortiert.
+func iconNames() []string {
+	set := map[string]bool{}
+	if des, err := content.ReadDir("static/icons"); err == nil {
+		for _, d := range des {
+			if b, ok := strings.CutSuffix(d.Name(), ".jpg"); ok {
+				set[b] = true
+			}
+		}
+	}
+	if des, err := os.ReadDir(iconDir); err == nil {
+		for _, d := range des {
+			if b, ok := strings.CutSuffix(d.Name(), ".jpg"); ok {
+				set[b] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for n := range set {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // iconExists: im Embed FS ODER als Nutzer-Datei auf der Platte.
 func iconExists(name string) bool {
 	if f, err := content.Open("static/icons/" + name + ".jpg"); err == nil {
@@ -527,6 +552,7 @@ type vm struct {
 	LangSelf  bool // Sprache kommt aus dem rc_lang-Cookie (nicht bot.lang)
 	Types     []string
 	Roles     []string
+	Icons     []string
 	Templates []store.Template
 }
 
@@ -553,7 +579,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 		Theme: theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != s.lang,
-		Types: EventTypes, Roles: Roles,
+		Types: EventTypes, Roles: Roles, Icons: iconNames(),
 		Templates: tpls}
 }
 

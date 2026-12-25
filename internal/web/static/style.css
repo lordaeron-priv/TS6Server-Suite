@@ -59,6 +59,21 @@ padding:22px 12px;border-top:1px solid var(--edge2);margin-top:36px}
 footer.themes{max-width:1000px;margin:36px auto 0}
 footer.themes b{color:var(--gold);font-weight:700}
 footer.themes a{text-transform:capitalize}
+
+/* Theme-Umschalter im Header (details-Popover, ohne JS) */
+.thememenu{position:relative}
+.thememenu summary{list-style:none;display:inline-block}
+.thememenu summary::-webkit-details-marker{display:none}
+.thememenu[open] summary{filter:brightness(1.2)}
+.thememenu>div{position:absolute;right:0;top:calc(100% + 8px);z-index:20;
+display:flex;flex-direction:column;min-width:150px;padding:6px 8px;
+background:linear-gradient(rgba(34,28,18,.98),rgba(26,22,17,.99)),
+url("/static/texture-panel.jpg") center/cover;
+border:14px solid transparent;border-image:var(--panel-frame);
+box-shadow:var(--drop)}
+.thememenu>div a,.thememenu>div b{display:block;padding:3px 8px;
+text-transform:capitalize}
+.thememenu>div b{color:var(--gold)}
 a{color:#e8c56a;text-decoration:none}
 a:hover{color:var(--gold);text-shadow:0 0 8px rgba(255,209,0,.4)}
 code{background:#0f0c08;border:1px solid var(--edge2);padding:1px 5px;

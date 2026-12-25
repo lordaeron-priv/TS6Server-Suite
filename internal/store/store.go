@@ -16,6 +16,7 @@ type Event struct {
 	Title        string
 	Description  string
 	Type         string // raid|dungeon|pvp|social|meeting
+	Icon         string // freies Emoji ("" = Typ-Icon)
 	StartTS      int64  // unix
 	DurationMin  int
 	ChannelName  string // Name des Temp-Channels ("" = kein Temp-Raum)
@@ -45,10 +46,13 @@ type RSVP struct {
 }
 
 // Template = Event-Vorlage (Raid-Preset) fuer Planner.
+// = die "Instanz"-Definition (WoW Forever: neue Raids kommen als
+// Vorlage dazu, ohne Code-Aenderung).
 type Template struct {
 	ID           int64
 	Name         string
 	Type         string
+	Icon         string
 	DurationMin  int
 	MaxAttendees int
 	TempChannel  bool
@@ -91,12 +95,12 @@ func (s *Store) Close() error { return s.db.Close() }
 // CreateEvent legt ein Event an, liefert die ID.
 func (s *Store) CreateEvent(e *Event) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO events
-		(title,description,type,start_ts,duration_min,channel_name,
+		(title,description,type,icon,start_ts,duration_min,channel_name,
 		 temp_channel,max_attendees,approve,created_by,created_ts,
 		 remind_min,state)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		e.Title, e.Description, orDefault(e.Type, "raid"), e.StartTS,
-		e.DurationMin, e.ChannelName, b2i(e.TempChannel),
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		e.Title, e.Description, orDefault(e.Type, "raid"), e.Icon,
+		e.StartTS, e.DurationMin, e.ChannelName, b2i(e.TempChannel),
 		e.MaxAttendees, b2i(e.Approve), e.CreatedBy, e.CreatedTS,
 		e.RemindMin, "open")
 	if err != nil {
@@ -108,16 +112,16 @@ func (s *Store) CreateEvent(e *Event) (int64, error) {
 // UpdateEvent schreibt die editierbaren Felder zurueck.
 func (s *Store) UpdateEvent(e *Event) error {
 	_, err := s.db.Exec(`UPDATE events SET
-		title=?,description=?,type=?,start_ts=?,duration_min=?,
+		title=?,description=?,type=?,icon=?,start_ts=?,duration_min=?,
 		channel_name=?,temp_channel=?,max_attendees=?,approve=?,
 		remind_min=?,state=? WHERE id=?`,
-		e.Title, e.Description, orDefault(e.Type, "raid"), e.StartTS,
-		e.DurationMin, e.ChannelName, b2i(e.TempChannel),
+		e.Title, e.Description, orDefault(e.Type, "raid"), e.Icon,
+		e.StartTS, e.DurationMin, e.ChannelName, b2i(e.TempChannel),
 		e.MaxAttendees, b2i(e.Approve), e.RemindMin, e.State, e.ID)
 	return err
 }
 
-const evCols = `id,title,description,type,start_ts,duration_min,
+const evCols = `id,title,description,type,icon,start_ts,duration_min,
 	channel_name,temp_channel,channel_cid,max_attendees,approve,
 	created_by,created_ts,remind_min,reminded,poked,state`
 
@@ -380,9 +384,9 @@ func (s *Store) AttendanceStats(nowTS int64) ([]struct {
 
 func (s *Store) CreateTemplate(t *Template) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO templates
-		(name,type,duration_min,max_attendees,temp_channel,description)
-		VALUES (?,?,?,?,?,?)`,
-		t.Name, orDefault(t.Type, "raid"), t.DurationMin,
+		(name,type,icon,duration_min,max_attendees,temp_channel,description)
+		VALUES (?,?,?,?,?,?,?)`,
+		t.Name, orDefault(t.Type, "raid"), t.Icon, t.DurationMin,
 		t.MaxAttendees, b2i(t.TempChannel), t.Description)
 	if err != nil {
 		return 0, err
@@ -396,7 +400,7 @@ func (s *Store) DeleteTemplate(id int64) error {
 }
 
 func (s *Store) ListTemplates() ([]Template, error) {
-	rows, err := s.db.Query(`SELECT id,name,type,duration_min,
+	rows, err := s.db.Query(`SELECT id,name,type,icon,duration_min,
 		max_attendees,temp_channel,description FROM templates ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -406,8 +410,8 @@ func (s *Store) ListTemplates() ([]Template, error) {
 	for rows.Next() {
 		var t Template
 		var tc int
-		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.DurationMin,
-			&t.MaxAttendees, &tc, &t.Description); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.Icon,
+			&t.DurationMin, &t.MaxAttendees, &tc, &t.Description); err != nil {
 			return nil, err
 		}
 		t.TempChannel = tc == 1
@@ -467,7 +471,7 @@ type scanner interface {
 func scanEvent(row scanner) (*Event, error) {
 	var e Event
 	var tc, ap, rem, pk int
-	err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Type,
+	err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Type, &e.Icon,
 		&e.StartTS, &e.DurationMin, &e.ChannelName, &tc,
 		&e.ChannelCid, &e.MaxAttendees, &ap, &e.CreatedBy,
 		&e.CreatedTS, &e.RemindMin, &rem, &pk, &e.State)
@@ -513,6 +517,7 @@ CREATE TABLE IF NOT EXISTS events (
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   type TEXT NOT NULL DEFAULT 'raid',
+  icon TEXT NOT NULL DEFAULT '',
   start_ts INTEGER NOT NULL,
   duration_min INTEGER NOT NULL DEFAULT 60,
   channel_name TEXT NOT NULL DEFAULT '',
@@ -543,6 +548,7 @@ CREATE TABLE IF NOT EXISTS templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   type TEXT NOT NULL DEFAULT 'raid',
+  icon TEXT NOT NULL DEFAULT '',
   duration_min INTEGER NOT NULL DEFAULT 120,
   max_attendees INTEGER NOT NULL DEFAULT 0,
   temp_channel INTEGER NOT NULL DEFAULT 1,
@@ -561,6 +567,8 @@ CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 // (Fehler wie "duplicate column" werden ignoriert).
 var migrations = []string{
 	`ALTER TABLE events ADD COLUMN type TEXT NOT NULL DEFAULT 'raid'`,
+	`ALTER TABLE events ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE templates ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE events ADD COLUMN max_attendees INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN approve INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN poked INTEGER NOT NULL DEFAULT 0`,

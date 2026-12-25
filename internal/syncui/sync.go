@@ -113,7 +113,7 @@ func (s *Sync) buildDescription() string {
 			}
 		}
 		line := fmt.Sprintf("[b]%s #%d %s[/b]  —  %s (%d min)   ✅ %d",
-			icon(e.Type), e.ID, bbEscape(e.Title),
+			eicon(e), e.ID, bbEscape(e.Title),
 			time.Unix(e.StartTS, 0).Format("02.01. 15:04"),
 			e.DurationMin, yes)
 		if e.MaxAttendees > 0 {
@@ -176,9 +176,12 @@ func (s *Sync) DeleteTempChannel(cid int64) {
 		P("force", "1"))
 }
 
-// icon = Emoji pro Event-Typ (gleiche Map wie web.iconOf).
-func icon(t string) string {
-	switch t {
+// eicon = Event-Icon vor Typ-Fallback (gleiche Regel wie web).
+func eicon(e store.Event) string {
+	if e.Icon != "" {
+		return e.Icon
+	}
+	switch e.Type {
 	case "dungeon":
 		return "🕳"
 	case "pvp":

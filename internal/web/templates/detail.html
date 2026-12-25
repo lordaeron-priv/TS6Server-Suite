@@ -92,6 +92,11 @@
     {{range .Types}}<option value="{{.}}"
       {{if eq $.Type .}}selected{{end}}>{{icon .}} {{.}}</option>{{end}}
   </select></label>
+  <label>Icon <input name="icon" list="icons" maxlength="4"
+    value="{{.Icon}}" placeholder="Emoji — leer = Typ-Icon">
+    <datalist id="icons">
+      {{range .Icons}}<option value="{{.}}">{{end}}
+    </datalist></label>
   <label>Start <input type="datetime-local" name="start"
     value="{{.StartLocal}}" required></label>
   <label>Dauer (min) <input type="number" name="duration"

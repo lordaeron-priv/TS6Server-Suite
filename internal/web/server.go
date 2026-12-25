@@ -71,6 +71,7 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 		sessions: map[string]session{}}, nil
 }
 
+// iconOf = Typ-Fallback-Icon (wenn Event.Icon leer).
 func iconOf(t string) string {
 	switch t {
 	case "dungeon":
@@ -84,6 +85,21 @@ func iconOf(t string) string {
 	default:
 		return "🛡"
 	}
+}
+
+// eicon = das anzuzeigende Icon (Event-Icon vor Typ-Icon).
+func eicon(e store.Event) string {
+	if e.Icon != "" {
+		return e.Icon
+	}
+	return iconOf(e.Type)
+}
+
+// iconPalette = Schnellauswahl im Formular (frei erweiterbar —
+// Icons sind Freitext, hier nur Vorschlaege).
+var iconPalette = []string{
+	"🏰", "🐉", "⛏", "💀", "🔥", "🌋", "⚰", "🏆", "🧊", "🐍",
+	"🛡", "🕳", "⚔", "🍺", "📋", "🎯", "🏹", "🔮", "🐺", "🎂",
 }
 
 func roleTag(r string) string {
@@ -327,6 +343,7 @@ type vm struct {
 	PublicURL string
 	Types     []string
 	Roles     []string
+	Icons     []string
 	Templates []store.Template
 }
 
@@ -335,7 +352,8 @@ func (s *Server) baseVM(r *http.Request) vm {
 	tpls, _ := s.st.ListTemplates()
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
-		Types: EventTypes, Roles: Roles, Templates: tpls}
+		Types: EventTypes, Roles: Roles, Icons: iconPalette,
+		Templates: tpls}
 }
 
 type eventVM struct {
@@ -355,7 +373,7 @@ type eventVM struct {
 
 func (s *Server) toVM(e store.Event, se session) eventVM {
 	rsvps, _ := s.st.ListRSVPs(e.ID)
-	v := eventVM{Event: e, Icon: iconOf(e.Type),
+	v := eventVM{Event: e, Icon: eicon(e),
 		StartStr:   time.Unix(e.StartTS, 0).Format("02.01.2006 15:04"),
 		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04")}
 	for _, r := range rsvps {
@@ -427,7 +445,7 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 	for _, e := range evs {
 		d := time.Unix(e.StartTS, 0).Day()
 		byDay[d] = append(byDay[d], cellEvent{
-			ID: e.ID, Icon: iconOf(e.Type), Title: e.Title,
+			ID: e.ID, Icon: eicon(e), Title: e.Title,
 			Time: time.Unix(e.StartTS, 0).Format("15:04")})
 	}
 
@@ -522,7 +540,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	}{vm: s.baseVM(r)}
 	for _, rr := range rows {
 		m.Rows = append(m.Rows, row{
-			Icon: iconOf(rr.Event.Type), Title: rr.Event.Title,
+			Icon: eicon(rr.Event), Title: rr.Event.Title,
 			Date: time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
 			SignedUp: rr.SignedUp, Attended: rr.Attended})
 	}
@@ -544,7 +562,8 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.CreateTemplate(&store.Template{
-		Name: name, Type: r.FormValue("type"), DurationMin: dur,
+		Name: name, Type: r.FormValue("type"),
+		Icon: strings.TrimSpace(r.FormValue("icon")), DurationMin: dur,
 		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
 		Description: strings.TrimSpace(r.FormValue("description"))})
 	http.Redirect(w, r, "/templates", http.StatusSeeOther)
@@ -665,6 +684,7 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	}
 	e.Title = title
 	e.Type = r.FormValue("type")
+	e.Icon = strings.TrimSpace(r.FormValue("icon"))
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
 	e.Description = strings.TrimSpace(r.FormValue("description"))

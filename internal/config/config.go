@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -196,6 +197,114 @@ func Load(path string) (*Config, error) {
 			strings.Join(miss, ", "))
 	}
 	return &c, nil
+}
+
+// SettingKeys = per Admin-Center (DB-Overlay) ueberschreibbare Keys.
+// Nicht dabei: query.* (Reconnect-Risiko), web.listen (Bind),
+// web.admin_token (nur per Regenerate-Route).
+var SettingKeys = []string{
+	"web.theme", "web.theme_css", "web.banner", "web.logo",
+	"web.public_url", "bot.lang", "calendar.channel_name",
+	"calendar.channel_desc", "calendar.admins", "calendar.planners",
+	"remind.default_min",
+}
+
+// ApplySetting setzt einen effektiven Wert live in der Config
+// (Caller loest DB-Overlay vs. yaml-Default auf).
+func (c *Config) ApplySetting(key, val string) {
+	switch key {
+	case "web.theme":
+		if ValidTheme(val) {
+			c.Web.Theme = val
+			// Asset-Defaults ans neue Theme anpassen
+			if a, ok := themeAssets[val]; ok {
+				if c.Web.bannerDefault {
+					c.Web.Banner = a[0]
+				}
+				if c.Web.logoDefault {
+					c.Web.Logo = a[1]
+				}
+			} else if c.Web.bannerDefault {
+				c.Web.Banner = "/static/banner-" + val + ".svg"
+			}
+		}
+	case "web.theme_css":
+		if val != "" {
+			c.Web.ThemeCSS = val
+		}
+	case "web.banner":
+		c.Web.Banner = val
+		if val == "none" {
+			c.Web.Banner = ""
+		}
+		c.Web.bannerDefault = val == ""
+	case "web.logo":
+		c.Web.Logo = val
+		c.Web.logoDefault = val == ""
+	case "web.public_url":
+		c.Web.PublicURL = val
+	case "bot.lang":
+		if val == "de" || val == "en" {
+			c.Bot.Lang = val
+		}
+	case "calendar.channel_name":
+		c.Calendar.ChannelName = val
+	case "calendar.channel_desc":
+		c.Calendar.ChannelDesc = val
+	case "calendar.admins":
+		c.Calendar.Admins = splitList(val)
+	case "calendar.planners":
+		c.Calendar.Planners = splitList(val)
+	case "remind.default_min":
+		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+			c.Remind.DefaultMin = n
+		}
+	case "web.admin_token":
+		c.Web.AdminToken = val
+	}
+}
+
+// Value = aktueller Wert eines Setting-Keys (fuer Admin-Formular
+// + yaml-Snapshot-Anzeige). Listen kommasepariert.
+func (c Config) Value(key string) string {
+	switch key {
+	case "web.theme":
+		return c.Web.Theme
+	case "web.theme_css":
+		return c.Web.ThemeCSS
+	case "web.banner":
+		return c.Web.Banner
+	case "web.logo":
+		return c.Web.Logo
+	case "web.public_url":
+		return c.Web.PublicURL
+	case "bot.lang":
+		return c.Bot.Lang
+	case "calendar.channel_name":
+		return c.Calendar.ChannelName
+	case "calendar.channel_desc":
+		return c.Calendar.ChannelDesc
+	case "calendar.admins":
+		return strings.Join(c.Calendar.Admins, ",")
+	case "calendar.planners":
+		return strings.Join(c.Calendar.Planners, ",")
+	case "remind.default_min":
+		return strconv.Itoa(c.Remind.DefaultMin)
+	case "web.admin_token":
+		return c.Web.AdminToken
+	}
+	return ""
+}
+
+// splitList: "a, b ,c" → [a b c] (Admins/Planners-Listen).
+func splitList(s string) []string {
+	var out []string
+	for p := range strings.SplitSeq(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // inList: cldbid direkt genannt oder Mitglied in einer "sg:N"-Gruppe.

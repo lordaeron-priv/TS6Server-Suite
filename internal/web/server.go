@@ -55,6 +55,7 @@ var Roles = []string{"tank", "heal", "dps"}
 // Server = HTTP-UI.
 type Server struct {
 	cfg  *config.Config
+	yaml config.Config // yaml-Snapshot (vor DB-Overlay)
 	st   *store.Store
 	bot  TokenRedeemer
 	log  *slog.Logger
@@ -63,7 +64,8 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[string]session
-	OnChange func() // Sync-Trigger
+	flashes  map[string]string // session-cookie → einmalige Anzeige
+	OnChange func()            // Sync-Trigger
 }
 
 func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
@@ -76,8 +78,17 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 	if err != nil {
 		return nil, fmt.Errorf("templates: %w", err)
 	}
-	return &Server{cfg: cfg, st: st, bot: bot, log: log, tpl: tpl,
-		lang: cfg.Bot.Lang, sessions: map[string]session{}}, nil
+	s := &Server{cfg: cfg, yaml: *cfg, st: st, bot: bot, log: log, tpl: tpl,
+		lang: cfg.Bot.Lang, sessions: map[string]session{},
+		flashes: map[string]string{}}
+	// DB-Overlay ueber config.yaml anwenden
+	if ov, err := st.AllSettings(); err == nil {
+		for k, v := range ov {
+			cfg.ApplySetting(k, v)
+		}
+		s.lang = cfg.Bot.Lang
+	}
+	return s, nil
 }
 
 // iconOf = Icon-Dateiname je Event-Typ (WoW-Icons, GC-Vorbild).
@@ -187,6 +198,9 @@ func (s *Server) Run() error {
 	mux.HandleFunc("POST /new", s.gated(s.create))
 	mux.HandleFunc("POST /e/{id}/edit", s.gated(s.edit))
 	mux.HandleFunc("POST /e/{id}/delete", s.gated(s.del))
+	mux.HandleFunc("GET /admin", s.adminOnly(s.adminPage))
+	mux.HandleFunc("POST /admin", s.adminOnly(s.adminSave))
+	mux.HandleFunc("POST /admin/token", s.adminOnly(s.adminToken))
 	mux.HandleFunc("GET /templates", s.gated(s.templates))
 	mux.HandleFunc("POST /templates", s.gated(s.templateSave))
 	mux.HandleFunc("POST /templates/{id}/delete", s.gated(s.templateDel))
@@ -363,6 +377,22 @@ func (s *Server) gated(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// adminOnly = nur Admin-Token-Sessions (nicht Planner!).
+func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		se, ok := s.getSession(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if !se.admin {
+			s.err(w, r, "err.noplan", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
 // ---------- Auth ----------
 
 // auth = Einmal-Token-Login aus !kalender (/auth?t=...).
@@ -514,6 +544,7 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 type vm struct {
 	LoggedIn  bool
 	CanPlan   bool
+	IsAdmin   bool // admin_token-Session (Admin-Center-Zugang)
 	CanEdit   bool
 	Nick      string
 	PublicURL string
@@ -554,7 +585,8 @@ func (s *Server) baseVM(r *http.Request) vm {
 	banner, logo := s.cfg.ThemeLook(theme)
 	lang := s.langOf(r)
 	return vm{LoggedIn: ok, Nick: se.nick,
-		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
+		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
+		PublicURL: s.cfg.Web.PublicURL,
 		ThemeCSS: s.cfg.Web.ThemeCSS,
 		Theme: theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
@@ -817,6 +849,76 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
 		Description: strings.TrimSpace(r.FormValue("description"))})
 	http.Redirect(w, r, "/templates", http.StatusSeeOther)
+}
+
+// ---------- Admin-Center ----------
+
+// adminPage = /admin-Formular (nur admin_token-Sessions).
+func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
+		Set    map[string]string // DB-Overlay-Werte
+		Yaml   config.Config     // config.yaml-Snapshot (Defaults)
+		Keys   []string
+		Flash  string
+		Saved  bool
+		Cfg    *config.Config // effektive Werte + Query-Read-only
+	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
+		Keys: config.SettingKeys, Cfg: s.cfg}
+	ov, err := s.st.AllSettings()
+	if err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	m.Set, m.Yaml = ov, s.yaml
+	// Flash einmalig anzeigen (Token-Regenerierung)
+	if c, err := r.Cookie("rc_session"); err == nil {
+		s.mu.Lock()
+		m.Flash = s.flashes[c.Value]
+		delete(s.flashes, c.Value)
+		s.mu.Unlock()
+	}
+	s.render(w, "admin.html", m)
+}
+
+// adminSave: Overlay-Werte in DB + live in cfg anwenden.
+// Leeres Feld = Overlay loeschen → yaml-Default greift wieder.
+func (s *Server) adminSave(w http.ResponseWriter, r *http.Request) {
+	for _, k := range config.SettingKeys {
+		v := strings.TrimSpace(r.FormValue("k_" + k))
+		if err := s.st.SetSetting(k, v); err != nil {
+			s.err(w, r, "err.db", http.StatusInternalServerError)
+			return
+		}
+		if v == "" {
+			v = s.yaml.Value(k) // Reset auf config.yaml
+		}
+		s.cfg.ApplySetting(k, v)
+	}
+	s.lang = s.cfg.Bot.Lang // PM-Defaults mitziehen
+	if s.OnChange != nil {
+		s.OnChange() // Channel-Name/Desc koennen sich geaendert haben
+	}
+	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+}
+
+// adminToken: neues admin_token generieren → Overlay + live.
+// Wird einmalig als Flash auf /admin angezeigt.
+func (s *Server) adminToken(w http.ResponseWriter, r *http.Request) {
+	b := make([]byte, 16)
+	rand.Read(b)
+	tok := hex.EncodeToString(b)
+	if err := s.st.SetSetting("web.admin_token", tok); err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	s.cfg.ApplySetting("web.admin_token", tok)
+	if c, err := r.Cookie("rc_session"); err == nil {
+		s.mu.Lock()
+		s.flashes[c.Value] = tok
+		s.mu.Unlock()
+	}
+	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) templateDel(w http.ResponseWriter, r *http.Request) {

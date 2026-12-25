@@ -16,6 +16,7 @@
         <a class="btn" href="/new">{{.Tr "ui.new"}}</a>
         <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
         <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>
+        {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}
       {{end}}
       <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
       <form method="post" action="/logout" style="display:inline">

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Tr "ui.ad.h"}} — {{.Tr "ui.brand"}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+</head>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.ad.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
+<main>
+{{if .Saved}}<p class="saved">✔ {{.Tr "ui.ad.saved"}}</p>{{end}}
+{{if .Flash}}<div class="panel"><b>{{.Tr "ui.ad.newtoken"}}</b><p class="mono">{{.Flash}}</p>
+<p class="hint">{{.Tr "ui.ad.tokenwarn"}}</p></div>{{end}}
+
+<form method="post" action="/admin" class="editform">
+
+<h2>{{.Tr "ui.ad.look"}}</h2>
+<div class="panel">
+  <label>{{.Tr "ui.ad.theme"}} <select name="k_web.theme">
+    <option value="">{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.theme"}})</option>
+    {{range .Themes}}<option value="{{.}}"
+      {{if eq (index $.Set "web.theme") .}}selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+  <label>{{.Tr "ui.ad.banner"}} <input name="k_web.banner"
+    value="{{index .Set "web.banner"}}" placeholder="{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.banner"}})"></label>
+  <label>{{.Tr "ui.ad.logo"}} <input name="k_web.logo"
+    value="{{index .Set "web.logo"}}" placeholder="{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.logo"}})"></label>
+  <label>{{.Tr "ui.ad.css"}} <input name="k_web.theme_css"
+    value="{{index .Set "web.theme_css"}}" placeholder="{{.Yaml.Value "web.theme_css"}}"></label>
+  <label>{{.Tr "ui.ad.puburl"}} <input name="k_web.public_url"
+    value="{{index .Set "web.public_url"}}" placeholder="{{.Yaml.Value "web.public_url"}}"></label>
+</div>
+
+<h2>{{.Tr "ui.ad.lang"}}</h2>
+<div class="panel">
+  <label>{{.Tr "ui.ad.langd"}} <select name="k_bot.lang">
+    <option value="">{{.Tr "ui.ad.def"}} ({{.Yaml.Value "bot.lang"}})</option>
+    <option value="de" {{if eq (index .Set "bot.lang") "de"}}selected{{end}}>Deutsch</option>
+    <option value="en" {{if eq (index .Set "bot.lang") "en"}}selected{{end}}>English</option>
+  </select></label>
+</div>
+
+<h2>{{.Tr "ui.ad.cal"}}</h2>
+<div class="panel">
+  <label>{{.Tr "ui.ad.chn"}} <input name="k_calendar.channel_name"
+    value="{{index .Set "calendar.channel_name"}}" placeholder="{{.Yaml.Value "calendar.channel_name"}}"></label>
+  <label>{{.Tr "ui.ad.chd"}} <input name="k_calendar.channel_desc"
+    value="{{index .Set "calendar.channel_desc"}}" placeholder="{{.Yaml.Value "calendar.channel_desc"}}"></label>
+  <label>{{.Tr "ui.ad.remind"}} <input type="number" min="1" name="k_remind.default_min"
+    value="{{index .Set "remind.default_min"}}" placeholder="{{.Yaml.Value "remind.default_min"}}"></label>
+  <label>{{.Tr "ui.ad.admins"}} <input name="k_calendar.admins"
+    value="{{index .Set "calendar.admins"}}" placeholder="{{.Yaml.Value "calendar.admins"}}"></label>
+  <label>{{.Tr "ui.ad.planners"}} <input name="k_calendar.planners"
+    value="{{index .Set "calendar.planners"}}" placeholder="{{.Yaml.Value "calendar.planners"}}"></label>
+  <p class="hint">{{.Tr "ui.ad.listhint"}}</p>
+</div>
+
+<button class="btn">{{.Tr "ui.f.save"}}</button>
+</form>
+
+<h2>{{.Tr "ui.ad.iface"}}</h2>
+<div class="panel">
+  <table class="kv">
+    <tr><td>Host</td><td class="mono">{{.Cfg.Query.Host}}:{{.Cfg.Query.Port}} (sid {{.Cfg.Query.Sid}})</td></tr>
+    <tr><td>User</td><td class="mono">{{.Cfg.Query.User}}</td></tr>
+    <tr><td>Password</td><td class="mono">••••••••</td></tr>
+    <tr><td>Listen</td><td class="mono">{{.Cfg.Web.Listen}}</td></tr>
+    <tr><td>Bot-Name</td><td class="mono">{{.Cfg.Bot.Name}}</td></tr>
+  </table>
+  <p class="hint">{{.Tr "ui.ad.ro"}}</p>
+</div>
+
+<h2>{{.Tr "ui.ad.sec"}}</h2>
+<div class="panel">
+  <table class="kv"><tr><td>{{.Tr "ui.ad.token"}}</td>
+    <td class="mono">{{.Tr "ui.ad.tokmask"}}</td></tr></table>
+  <form method="post" action="/admin/token"
+    onsubmit="return confirm('{{.Tr "ui.ad.regenconfirm"}}')">
+    <button class="btn dim">{{.Tr "ui.ad.regen"}}</button></form>
+</div>
+
+<h2>{{.Tr "ui.ad.tools"}}</h2>
+<div class="panel tools">
+  <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
+  <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>
+  <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
+  <a class="btn dim" href="/new">{{.Tr "ui.new"}}</a>
+</div>
+</main>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
+</body>
+</html>

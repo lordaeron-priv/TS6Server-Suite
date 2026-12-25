@@ -498,6 +498,38 @@ func (s *Store) ListTemplates() ([]Template, error) {
 	return out, rows.Err()
 }
 
+// ---------- Settings (Admin-Overlay ueber config.yaml) ----------
+
+// AllSettings = alle Overlay-Werte (key→value).
+func (s *Store) AllSettings() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key,value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// SetSetting: value="" loescht den Overlay-Eintrag
+// (→ config.yaml-Default greift wieder).
+func (s *Store) SetSetting(key, value string) error {
+	if value == "" {
+		_, err := s.db.Exec(`DELETE FROM settings WHERE key=?`, key)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO settings (key,value) VALUES (?,?)
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
+}
+
 // ---------- Bans ----------
 
 // IsBanned: globale oder Event-Sperre vorhanden?
@@ -632,6 +664,10 @@ CREATE TABLE IF NOT EXISTS templates (
   max_attendees INTEGER NOT NULL DEFAULT 0,
   temp_channel INTEGER NOT NULL DEFAULT 1,
   description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS bans (
   cldbid TEXT NOT NULL,

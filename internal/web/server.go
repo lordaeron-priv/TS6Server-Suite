@@ -198,6 +198,7 @@ func (s *Server) Run() error {
 	mux.HandleFunc("POST /new", s.gated(s.create))
 	mux.HandleFunc("POST /e/{id}/edit", s.gated(s.edit))
 	mux.HandleFunc("POST /e/{id}/delete", s.gated(s.del))
+	mux.HandleFunc("POST /e/{id}/uncancel", s.gated(s.uncancel))
 	mux.HandleFunc("GET /admin", s.adminOnly(s.adminPage))
 	mux.HandleFunc("POST /admin", s.adminOnly(s.adminSave))
 	mux.HandleFunc("POST /admin/token", s.adminOnly(s.adminToken))
@@ -788,9 +789,12 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	m := struct {
 		vm
 		eventVM
-	}{s.baseVM(r), s.toVM(*e, se)}
+		CanUncancel bool
+	}{s.baseVM(r), s.toVM(*e, se),
+		e.State == "cancelled" &&
+			(se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs))}
 	m.LoggedIn = se.cldbid != "" || se.admin
-	m.CanEdit = se.admin ||
+	m.CanEdit = se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs) ||
 		(e.CreatedBy != "" && e.CreatedBy == se.cldbid)
 	m.CanPlan = se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs)
 	s.render(w, "detail.html", m)
@@ -999,7 +1003,8 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !se.admin && old.CreatedBy != se.cldbid {
+	if !se.admin && !s.cfg.IsAdmin(se.cldbid, se.sgs) &&
+		old.CreatedBy != se.cldbid {
 		s.err(w, r, "err.own", http.StatusForbidden)
 		return
 	}
@@ -1019,7 +1024,8 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 	se, _ := s.getSession(r)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if e, err := s.st.GetEvent(id); err == nil {
-		if !se.admin && e.CreatedBy != se.cldbid {
+		if !se.admin && !s.cfg.IsAdmin(se.cldbid, se.sgs) &&
+			e.CreatedBy != se.cldbid {
 			s.err(w, r, "err.own", http.StatusForbidden)
 			return
 		}
@@ -1028,6 +1034,22 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 		s.changed()
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// uncancel = Versehen retten: cancelled → open (nur Admins).
+func (s *Server) uncancel(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if !se.admin && !s.cfg.IsAdmin(se.cldbid, se.sgs) {
+		s.err(w, r, "err.own", http.StatusForbidden)
+		return
+	}
+	if e, err := s.st.GetEvent(id); err == nil && e.State == "cancelled" {
+		e.State = "open"
+		s.st.UpdateEvent(e)
+		s.changed()
+	}
+	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
 }
 
 // formEvent mappt Formularfelder aufs Event (in old schreiben oder neu).

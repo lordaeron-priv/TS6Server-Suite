@@ -67,6 +67,8 @@
   "ui.f.desc": "Beschreibung", "ui.f.save": "Speichern",
   "ui.f.create": "Anlegen", "ui.f.del": "Event absagen",
   "ui.f.delq": "Event absagen?", "ui.f.chph": "leer = 🗓 Titel",
+  "ui.f.uncancel": "Event reaktivieren",
+  "ui.f.uncancelq": "Event wieder aktivieren?",
   "ui.f.tpl": "Vorlage:", "ui.f.inst": "Instanz:", "ui.th.namede": "Name (de)",
   "ui.f.instdef": "— manuell —",
   "ui.new.title": "Neues Event",

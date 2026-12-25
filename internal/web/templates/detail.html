@@ -83,7 +83,13 @@
 {{end}}
 {{if not .RSVPs}}<p class="empty">{{.Tr "ui.g.empty"}}</p>{{end}}
 
-{{if .CanEdit}}
+{{if .CanUncancel}}
+<form method="post" action="/e/{{.ID}}/uncancel"
+      onsubmit="return confirm('{{.Tr "ui.f.uncancelq"}}')">
+  <button class="btn">{{.Tr "ui.f.uncancel"}}</button>
+</form>
+{{end}}
+{{if and .CanEdit (ne .State "cancelled")}}
 <h2>{{.Tr "ui.edit.h"}}</h2>
 <form method="post" action="/e/{{.ID}}/edit" class="editform">
   <label>{{.Tr "ui.f.title"}} <input name="title" value="{{.Title}}" required></label>

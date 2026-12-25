@@ -67,6 +67,8 @@
   "ui.f.desc": "Description", "ui.f.save": "Save",
   "ui.f.create": "Create", "ui.f.del": "Cancel event",
   "ui.f.delq": "Cancel the event?", "ui.f.chph": "empty = 🗓 title",
+  "ui.f.uncancel": "Reactivate event",
+  "ui.f.uncancelq": "Reactivate this event?",
   "ui.f.tpl": "Template:", "ui.f.inst": "Instance:", "ui.th.namede": "Name (de)",
   "ui.f.instdef": "— custom —",
   "ui.new.title": "New event",

@@ -28,9 +28,9 @@
 </header>
 <main>
 <div class="calnav">
-  <a class="btn dim" href="/?{{.PrevYM}}">◀</a>
+  <a class="btn dim" href="/?y={{.PrevY}}&amp;m={{.PrevM}}">◀</a>
   <h2>{{.Title}}</h2>
-  <a class="btn dim" href="/?{{.NextYM}}">▶</a>
+  <a class="btn dim" href="/?y={{.NextY}}&amp;m={{.NextM}}">▶</a>
 </div>
 <table class="month">
   <thead><tr>{{range .Weekdays}}<th>{{.}}</th>{{end}}</tr></thead>

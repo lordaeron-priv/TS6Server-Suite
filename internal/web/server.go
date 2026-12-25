@@ -389,9 +389,9 @@ func (s *Server) toVM(e store.Event, se session) eventVM {
 
 type monthVM struct {
 	vm
-	Title    string
-	PrevYM   string
-	NextYM   string
+	Title       string
+	PrevY, PrevM int
+	NextY, NextM int
 	Weeks    [][]dayCell
 	Weekdays []string
 }
@@ -458,8 +458,8 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 	}
 	m := monthVM{vm: s.baseVM(r),
 		Title:  first.Format("January 2006"),
-		PrevYM: fmt.Sprintf("y=%d&m=%d", prev.Year(), int(prev.Month())),
-		NextYM: fmt.Sprintf("y=%d&m=%d", next.Year(), int(next.Month())),
+		PrevY:  prev.Year(), PrevM: int(prev.Month()),
+		NextY:  next.Year(), NextM: int(next.Month()),
 		Weeks:  weeks,
 		Weekdays: []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}}
 	s.tpl.ExecuteTemplate(w, "month.html", m)

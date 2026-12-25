@@ -10,10 +10,10 @@
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.tpl.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 {{if .Templates}}
-<table><thead><tr><th>{{.Tr "ui.th.name"}}</th><th>{{.Tr "ui.f.type"}}</th><th>{{.Tr "ui.th.dur"}}</th>
+<table><thead><tr><th>{{.Tr "ui.th.name"}}</th><th>{{.Tr "ui.th.namede"}}</th><th>{{.Tr "ui.f.type"}}</th><th>{{.Tr "ui.th.dur"}}</th>
   <th>{{.Tr "ui.th.max"}}</th><th>{{.Tr "ui.th.temp"}}</th><th></th></tr></thead>
 <tbody>{{range .Templates}}
-<tr><td>{{iconImg .Icon}} {{.Name}}</td><td><span class="badge">{{typeImg .Type}} {{$.Tr (printf "type.%s" .Type)}}</span></td>
+<tr><td>{{iconImg .Icon}} {{.Name}}</td><td>{{.NameDe}}</td><td><span class="badge">{{typeImg .Type}} {{$.Tr (printf "type.%s" .Type)}}</span></td>
   <td>{{.DurationMin}} min</td><td>{{.MaxAttendees}}</td>
   <td>{{if .TempChannel}}✓{{end}}</td>
   <td><form method="post" action="/templates/{{.ID}}/delete">
@@ -24,6 +24,7 @@
 <h2>{{.Tr "ui.tpl.new"}}</h2>
 <form method="post" action="/templates" class="editform">
   <label>{{.Tr "ui.th.name"}} <input name="name" required autofocus></label>
+  <label>{{.Tr "ui.th.namede"}} <input name="name_de"></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>

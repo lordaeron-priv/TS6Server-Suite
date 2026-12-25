@@ -50,7 +50,8 @@ type RSVP struct {
 // Vorlage dazu, ohne Code-Aenderung).
 type Template struct {
 	ID           int64
-	Name         string
+	Name         string // kanonischer Name (en)
+	NameDe       string // deutscher Name ('' = kein Mapping)
 	Type         string
 	Icon         string
 	DurationMin  int
@@ -99,49 +100,49 @@ func (s *Store) seedTemplates() {
 	}
 	for _, t := range []Template{
 		// --- Raids (WoW Forever: Classic + Forever-eigene) ---
-		{Name: "Molten Core", Type: "raid", Icon: "achievement_boss_ragnaros", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
-		{Name: "Onyxia's Lair", Type: "raid", Icon: "achievement_boss_onyxia", DurationMin: 90, MaxAttendees: 40, TempChannel: true},
-		{Name: "Blackwing Lair", Type: "raid", Icon: "achievement_boss_nefarion", DurationMin: 180, MaxAttendees: 40, TempChannel: true},
-		{Name: "Zul'Gurub", Type: "raid", Icon: "achievement_boss_hakkar", DurationMin: 180, MaxAttendees: 20, TempChannel: true},
-		{Name: "Ruins of Ahn'Qiraj", Type: "raid", Icon: "achievement_boss_ossiriantheunscarred", DurationMin: 120, MaxAttendees: 20, TempChannel: true},
-		{Name: "Temple of Ahn'Qiraj", Type: "raid", Icon: "achievement_boss_cthun", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
-		{Name: "Naxxramas", Type: "raid", Icon: "achievement_boss_kelthuzad_01", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
-		{Name: "The Barrow Deeps", Type: "raid", Icon: "achievement_zone_winterspring", DurationMin: 120, MaxAttendees: 10, TempChannel: true},
-		{Name: "Hyjal Summit", Type: "raid", Icon: "inv_misc_branch_01", DurationMin: 240, MaxAttendees: 20, TempChannel: true},
-		// --- Classic-Dungeons ---
-		{Name: "Ragefire Chasm", Type: "dungeon", Icon: "spell_shadow_rainoffire", DurationMin: 45, MaxAttendees: 5, TempChannel: true},
-		{Name: "Deadmines", Type: "dungeon", Icon: "inv_pick_02", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Wailing Caverns", Type: "dungeon", Icon: "inv_misc_branch_01", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Shadowfang Keep", Type: "dungeon", Icon: "spell_shadow_chilltouch", DurationMin: 75, MaxAttendees: 5, TempChannel: true},
-		{Name: "Stormwind Stockade", Type: "dungeon", Icon: "inv_misc_key_13", DurationMin: 45, MaxAttendees: 5, TempChannel: true},
-		{Name: "Blackfathom Deeps", Type: "dungeon", Icon: "inv_misc_shell_04", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "Razorfen Kraul", Type: "dungeon", Icon: "inv_misc_head_quillboar_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "Gnomeregan", Type: "dungeon", Icon: "inv_misc_enggizmos_30", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Scarlet Monastery", Type: "dungeon", Icon: "spell_holy_crusaderstrike", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Razorfen Downs", Type: "dungeon", Icon: "inv_misc_head_quillboar_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "Uldaman", Type: "dungeon", Icon: "inv_misc_shovel_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Zul'Farrak", Type: "dungeon", Icon: "inv_misc_head_troll_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Maraudon", Type: "dungeon", Icon: "spell_nature_natureguardian", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Sunken Temple", Type: "dungeon", Icon: "inv_misc_head_dragon_green", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Blackrock Depths", Type: "dungeon", Icon: "achievement_character_dwarf_male", DurationMin: 180, MaxAttendees: 5, TempChannel: true},
-		{Name: "Blackrock Spire", Type: "dungeon", Icon: "inv_misc_head_dragon_black", DurationMin: 150, MaxAttendees: 10, TempChannel: true},
-		{Name: "Dire Maul", Type: "dungeon", Icon: "inv_misc_statue_02", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Scholomance", Type: "dungeon", Icon: "spell_shadow_animatedead", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Stratholme", Type: "dungeon", Icon: "inv_misc_bone_humanskull_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		// --- Forever-Dungeons ---
-		{Name: "Hall of Thanes", Type: "dungeon", Icon: "achievement_character_dwarf_male", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "Ruins of Lordaeron", Type: "dungeon", Icon: "achievement_zone_tirisfalglades_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "Excavation Site", Type: "dungeon", Icon: "inv_misc_shovel_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "City of Dalaran", Type: "dungeon", Icon: "spell_arcane_portaldalaran", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
-		{Name: "The Drowned City", Type: "dungeon", Icon: "inv_misc_fish_32", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Krol'dok Stronghold", Type: "dungeon", Icon: "achievement_character_orc_male", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Alcaz Prison", Type: "dungeon", Icon: "inv_misc_key_13", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
-		{Name: "Blackmaw Hold", Type: "dungeon", Icon: "achievement_zone_azshara_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
-		{Name: "Shaper's Terrace", Type: "dungeon", Icon: "inv_misc_statue_02", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Molten Core", NameDe: "Geschmolzener Kern", Type: "raid", Icon: "achievement_boss_ragnaros", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
+		{Name: "Onyxia's Lair", NameDe: "Onyxias Hort", Type: "raid", Icon: "achievement_boss_onyxia", DurationMin: 90, MaxAttendees: 40, TempChannel: true},
+		{Name: "Blackwing Lair", NameDe: "Pechschwingenhort", Type: "raid", Icon: "achievement_boss_nefarion", DurationMin: 180, MaxAttendees: 40, TempChannel: true},
+		{Name: "Zul'Gurub", NameDe: "Zul'Gurub", Type: "raid", Icon: "achievement_boss_hakkar", DurationMin: 180, MaxAttendees: 20, TempChannel: true},
+		{Name: "Ruins of Ahn'Qiraj", NameDe: "Ruinen von Ahn'Qiraj", Type: "raid", Icon: "achievement_boss_ossiriantheunscarred", DurationMin: 120, MaxAttendees: 20, TempChannel: true},
+		{Name: "Temple of Ahn'Qiraj", NameDe: "Tempel von Ahn'Qiraj", Type: "raid", Icon: "achievement_boss_cthun", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
+		{Name: "Naxxramas", NameDe: "Naxxramas", Type: "raid", Icon: "achievement_boss_kelthuzad_01", DurationMin: 240, MaxAttendees: 40, TempChannel: true},
+		{Name: "The Barrow Deeps", NameDe: "Die Hügelgrab-Tiefen", Type: "raid", Icon: "achievement_zone_winterspring", DurationMin: 120, MaxAttendees: 10, TempChannel: true},
+		{Name: "Hyjal Summit", NameDe: "Hyjalgipfel", Type: "raid", Icon: "inv_misc_branch_01", DurationMin: 240, MaxAttendees: 20, TempChannel: true},
+		// --- Classic-Dungeons (NameDe = offizieller deutscher Client-Name) ---
+		{Name: "Ragefire Chasm", NameDe: "Ragefireabgrund", Type: "dungeon", Icon: "spell_shadow_rainoffire", DurationMin: 45, MaxAttendees: 5, TempChannel: true},
+		{Name: "Deadmines", NameDe: "Die Todesminen", Type: "dungeon", Icon: "inv_pick_02", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Wailing Caverns", NameDe: "Höhle des Wehklagens", Type: "dungeon", Icon: "inv_misc_branch_01", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Shadowfang Keep", NameDe: "Burg Schattenfang", Type: "dungeon", Icon: "spell_shadow_chilltouch", DurationMin: 75, MaxAttendees: 5, TempChannel: true},
+		{Name: "Stormwind Stockade", NameDe: "Das Verlies", Type: "dungeon", Icon: "inv_misc_key_13", DurationMin: 45, MaxAttendees: 5, TempChannel: true},
+		{Name: "Blackfathom Deeps", NameDe: "Tiefschwarze Grotte", Type: "dungeon", Icon: "inv_misc_shell_04", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Razorfen Kraul", NameDe: "Kral der Klingenauer", Type: "dungeon", Icon: "inv_misc_head_quillboar_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Gnomeregan", NameDe: "Gnomeregan", Type: "dungeon", Icon: "inv_misc_enggizmos_30", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Scarlet Monastery", NameDe: "Das scharlachrote Kloster", Type: "dungeon", Icon: "spell_holy_crusaderstrike", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Razorfen Downs", NameDe: "Hügel der Klingenauer", Type: "dungeon", Icon: "inv_misc_head_quillboar_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Uldaman", NameDe: "Uldaman", Type: "dungeon", Icon: "inv_misc_shovel_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Zul'Farrak", NameDe: "Zul'Farrak", Type: "dungeon", Icon: "inv_misc_head_troll_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Maraudon", NameDe: "Maraudon", Type: "dungeon", Icon: "spell_nature_natureguardian", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Sunken Temple", NameDe: "Der versunkene Tempel", Type: "dungeon", Icon: "inv_misc_head_dragon_green", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Blackrock Depths", NameDe: "Schwarzfelstiefen", Type: "dungeon", Icon: "achievement_character_dwarf_male", DurationMin: 180, MaxAttendees: 5, TempChannel: true},
+		{Name: "Blackrock Spire", NameDe: "Schwarzfelsspitze", Type: "dungeon", Icon: "inv_misc_head_dragon_black", DurationMin: 150, MaxAttendees: 10, TempChannel: true},
+		{Name: "Dire Maul", NameDe: "Düsterbruch", Type: "dungeon", Icon: "inv_misc_statue_02", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Scholomance", NameDe: "Scholomance", Type: "dungeon", Icon: "spell_shadow_animatedead", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Stratholme", NameDe: "Stratholme", Type: "dungeon", Icon: "inv_misc_bone_humanskull_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		// --- Forever-Dungeons (keine offiziellen de-Namen bekannt — Uebersetzung) ---
+		{Name: "Hall of Thanes", NameDe: "Halle der Thane", Type: "dungeon", Icon: "achievement_character_dwarf_male", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Ruins of Lordaeron", NameDe: "Ruinen von Lordaeron", Type: "dungeon", Icon: "achievement_zone_tirisfalglades_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Excavation Site", NameDe: "Ausgrabungsstätte", Type: "dungeon", Icon: "inv_misc_shovel_01", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "City of Dalaran", NameDe: "Stadt Dalaran", Type: "dungeon", Icon: "spell_arcane_portaldalaran", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "The Drowned City", NameDe: "Die ertrunkene Stadt", Type: "dungeon", Icon: "inv_misc_fish_32", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Krol'dok Stronghold", NameDe: "Festung Krol'dok", Type: "dungeon", Icon: "achievement_character_orc_male", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Alcaz Prison", NameDe: "Alcaz-Gefängnis", Type: "dungeon", Icon: "inv_misc_key_13", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Blackmaw Hold", NameDe: "Schwarzmaulfeste", Type: "dungeon", Icon: "achievement_zone_azshara_01", DurationMin: 120, MaxAttendees: 5, TempChannel: true},
+		{Name: "Shaper's Terrace", NameDe: "Terrasse des Formers", Type: "dungeon", Icon: "inv_misc_statue_02", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
 		// --- Sonstiges ---
-		{Name: "Battlegrounds", Type: "pvp", DurationMin: 120, TempChannel: true},
-		{Name: "Gildentreffen", Type: "social", DurationMin: 60},
-		{Name: "Raid-Meeting", Type: "meeting", DurationMin: 30},
+		{Name: "Battlegrounds", NameDe: "Schlachtfelder", Type: "pvp", DurationMin: 120, TempChannel: true},
+		{Name: "Guild Meeting", NameDe: "Gildentreffen", Type: "social", DurationMin: 60},
+		{Name: "Raid Meeting", NameDe: "Raid-Meeting", Type: "meeting", DurationMin: 30},
 	} {
 		s.CreateTemplate(&t)
 	}
@@ -461,9 +462,9 @@ func (s *Store) AttendanceStats(nowTS int64) ([]struct {
 
 func (s *Store) CreateTemplate(t *Template) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO templates
-		(name,type,icon,duration_min,max_attendees,temp_channel,description)
-		VALUES (?,?,?,?,?,?,?)`,
-		t.Name, orDefault(t.Type, "raid"), t.Icon, t.DurationMin,
+		(name,name_de,type,icon,duration_min,max_attendees,temp_channel,description)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		t.Name, t.NameDe, orDefault(t.Type, "raid"), t.Icon, t.DurationMin,
 		t.MaxAttendees, b2i(t.TempChannel), t.Description)
 	if err != nil {
 		return 0, err
@@ -477,7 +478,7 @@ func (s *Store) DeleteTemplate(id int64) error {
 }
 
 func (s *Store) ListTemplates() ([]Template, error) {
-	rows, err := s.db.Query(`SELECT id,name,type,icon,duration_min,
+	rows, err := s.db.Query(`SELECT id,name,name_de,type,icon,duration_min,
 		max_attendees,temp_channel,description FROM templates ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -487,7 +488,7 @@ func (s *Store) ListTemplates() ([]Template, error) {
 	for rows.Next() {
 		var t Template
 		var tc int
-		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.Icon,
+		if err := rows.Scan(&t.ID, &t.Name, &t.NameDe, &t.Type, &t.Icon,
 			&t.DurationMin, &t.MaxAttendees, &tc, &t.Description); err != nil {
 			return nil, err
 		}
@@ -624,6 +625,7 @@ CREATE TABLE IF NOT EXISTS rsvps (
 CREATE TABLE IF NOT EXISTS templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
+  name_de TEXT NOT NULL DEFAULT '',
   type TEXT NOT NULL DEFAULT 'raid',
   icon TEXT NOT NULL DEFAULT '',
   duration_min INTEGER NOT NULL DEFAULT 120,
@@ -646,6 +648,7 @@ var migrations = []string{
 	`ALTER TABLE events ADD COLUMN type TEXT NOT NULL DEFAULT 'raid'`,
 	`ALTER TABLE events ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE templates ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE templates ADD COLUMN name_de TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE events ADD COLUMN max_attendees INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN approve INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN poked INTEGER NOT NULL DEFAULT 0`,

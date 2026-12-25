@@ -560,14 +560,18 @@ func (s *Server) baseVM(r *http.Request) vm {
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != s.lang,
 		Types: EventTypes, Roles: Roles,
-		Templates: tpls, TplGroups: groupTemplates(tpls)}
+		Templates: tpls, TplGroups: groupTemplates(tpls, lang)}
 }
 
 // groupTemplates = Vorlagen in EventTypes-Reihenfolge gruppiert
-// (fuer das Instanz-Select im /new-Formular).
-func groupTemplates(tpls []store.Template) []tplGroup {
+// (fuer das Instanz-Select im /new-Formular). Bei lang=de wird der
+// deutsche Name als Anzeigename substituiert (data-name → Titel).
+func groupTemplates(tpls []store.Template, lang string) []tplGroup {
 	byType := map[string][]store.Template{}
 	for _, t := range tpls {
+		if lang == "de" && t.NameDe != "" {
+			t.Name = t.NameDe
+		}
 		byType[t.Type] = append(byType[t.Type], t)
 	}
 	var out []tplGroup
@@ -808,7 +812,7 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 		icon = ""
 	}
 	s.st.CreateTemplate(&store.Template{
-		Name: name, Type: typ,
+		Name: name, NameDe: strings.TrimSpace(r.FormValue("name_de")), Type: typ,
 		Icon: icon, DurationMin: dur,
 		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
 		Description: strings.TrimSpace(r.FormValue("description"))})

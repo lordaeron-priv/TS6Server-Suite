@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/lordaeron-priv/ts6-calbot/internal/config"
+	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
 )
 
@@ -48,11 +49,12 @@ var Roles = []string{"tank", "heal", "dps"}
 
 // Server = HTTP-UI.
 type Server struct {
-	cfg *config.Config
-	st  *store.Store
-	bot TokenRedeemer
-	log *slog.Logger
-	tpl *template.Template
+	cfg  *config.Config
+	st   *store.Store
+	bot  TokenRedeemer
+	log  *slog.Logger
+	tpl  *template.Template
+	lang string // fuer Bot-PMs (promoted etc.)
 
 	mu       sync.Mutex
 	sessions map[string]session
@@ -70,7 +72,7 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 		return nil, fmt.Errorf("templates: %w", err)
 	}
 	return &Server{cfg: cfg, st: st, bot: bot, log: log, tpl: tpl,
-		sessions: map[string]session{}}, nil
+		lang: cfg.Bot.Lang, sessions: map[string]session{}}, nil
 }
 
 // iconOf = Typ-Fallback-Icon (wenn Event.Icon leer).
@@ -306,11 +308,11 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
 }
 
-// notifyPromoted informiert nachgerueckte Standby-User per PM.
+// notifyPromoted informiert nachgerueckte Standby-User per PM
+// (selber i18n-Text wie der Bot-Pfad).
 func (s *Server) notifyPromoted(ids []string, e *store.Event) {
 	for _, dbid := range ids {
-		s.bot.PMUser(dbid, fmt.Sprintf(
-			"Du bist nachgerueckt: #%d %s — Platz frei!", e.ID, e.Title))
+		s.bot.PMUser(dbid, i18n.T(s.lang, "promoted", e.ID, e.Title))
 	}
 }
 

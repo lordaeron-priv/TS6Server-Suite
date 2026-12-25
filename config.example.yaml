@@ -33,6 +33,13 @@ web:
   # URL unter der die UI fuer USER erreichbar ist — !kalender-Link.
   # LAN: "http://<ip>:8090" · oeffentlich: dyn-dns+Port-Forward
   public_url: ""
+  # Farb-Variante (WoW-DK/pbWoW-Stil): wow|horde|alliance|fel|wotlk
+  theme: "wow"
+  # Optionales Header-Artwork aus /static (eigenes Bild, z.B.
+  # Gilden-/Raid-Screenshot): "/static/banner.jpg" — "" = Standard
+  banner: ""
+  # Alternatives Stylesheet: "/static/style-smf.css" — "" = Standard
+  theme_css: ""
 
 remind:
   default_min: 15                # Standard-Erinnerung vor Start

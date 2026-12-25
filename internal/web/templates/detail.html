@@ -6,8 +6,8 @@
 <title>{{.Title}} — RaidCal</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
-<body>
-<header><h1>#{{.ID}} {{.Title}} <span class="badge">{{.Type}}</span></h1>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>#{{.ID}} {{.Title}} <span class="badge">{{.Type}}</span></h1>
 <nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 <p><b>Start:</b> {{.StartStr}} · <b>Dauer:</b> {{.DurationMin}} min

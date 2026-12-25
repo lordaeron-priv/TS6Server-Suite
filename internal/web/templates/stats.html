@@ -6,8 +6,8 @@
 <title>Anwesenheit — RaidCal</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
-<body>
-<header><h1>Anwesenheits-Statistik</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>Anwesenheits-Statistik</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 {{if .Rows}}
 <table><thead><tr><th>Event</th><th>Datum</th>

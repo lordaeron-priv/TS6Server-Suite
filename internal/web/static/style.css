@@ -167,3 +167,47 @@ border:14px solid transparent;border-image:var(--panel-frame);
 box-shadow:var(--drop)}
 .tplbar b{color:var(--golddim);font-size:13px;
 text-transform:uppercase;letter-spacing:.5px}
+
+/* ===== Farb-Varianten (WoW-DK / pbWoW-Childstyle-Prinzip) =====
+   body.<variant> ueberschreibt nur die Palette — Layout bleibt.
+   Wahl global via web.theme in config.yaml. */
+
+/* HORDE — Blutrot/Schwarz, warme Knochen-FG */
+body.horde{--bg:#0f0808;--panel:#1c1210;--panel2:#261814;
+--panelhi:#331f18;--fg:#f0dcc8;--dim:#b08a72;--faint:#7d5f4d;
+--gold:#e3402f;--golddim:#c03a30;--golddark:#8a241c;
+--edge:#5f2c22;--edge2:#381c14}
+body.horde header{background:url("/static/stone.svg"),
+linear-gradient(#4a1812,#2a0f0c 55%,#180a08)}
+body.horde .btn{background:linear-gradient(#7a2015,#551410 48%,#380d09);
+border-color:#1c0604;color:#ffd9c8}
+
+/* ALLIANCE — Stahlblau + Löwen-Gold */
+body.alliance{--bg:#0a0e14;--panel:#121a26;--panel2:#17212f;
+--panelhi:#1e2a3c;--fg:#dce8f5;--dim:#8ea8c2;--faint:#5f7288;
+--gold:#f0c040;--golddim:#c9a84c;--golddark:#8f7434;
+--edge:#2c4460;--edge2:#1c2a3c}
+body.alliance header{background:url("/static/stone.svg"),
+linear-gradient(#22344e,#14202f 55%,#0c141f)}
+body.alliance .btn{background:linear-gradient(#3a5a80,#26405c 48%,#182a3e);
+border-color:#081420;color:#ddeaff}
+
+/* FEL (TBC) — Teufelsgruen, toxisch */
+body.fel{--bg:#080d06;--panel:#121a0e;--panel2:#18230f;
+--panelhi:#203015;--fg:#e0f0c8;--dim:#94b06b;--faint:#64784a;
+--gold:#8cd83c;--golddim:#6bb02e;--golddark:#3f7820;
+--edge:#2e4a1e;--edge2:#1e3014}
+body.fel header{background:url("/static/stone.svg"),
+linear-gradient(#2a4a18,#182e0c 55%,#0e1c06)}
+body.fel .btn{background:linear-gradient(#4a7a20,#355c14 48%,#24400c);
+border-color:#0e2004;color:#eaffd0}
+
+/* WOTLK — Eisblau, kalt/entsaettigt */
+body.wotlk{--bg:#0a0e12;--panel:#101820;--panel2:#141e28;
+--panelhi:#1a2836;--fg:#d5e5f0;--dim:#8aa2b5;--faint:#5f7080;
+--gold:#a8d8f0;--golddim:#7cb8dc;--golddark:#4a80a0;
+--edge:#28404f;--edge2:#182630}
+body.wotlk header{background:url("/static/stone.svg"),
+linear-gradient(#28455c,#162632 55%,#0e1a22)}
+body.wotlk .btn{background:linear-gradient(#3a6a8a,#285066 48%,#1a3646);
+border-color:#0a1c26;color:#e5f5ff}

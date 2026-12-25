@@ -6,8 +6,8 @@
 <title>Vorlagen — RaidCal</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
-<body>
-<header><h1>Event-Vorlagen</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>Event-Vorlagen</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 {{if .Templates}}
 <table><thead><tr><th>Name</th><th>Typ</th><th>Dauer</th>

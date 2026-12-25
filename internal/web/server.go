@@ -359,6 +359,8 @@ type vm struct {
 	Nick      string
 	PublicURL string
 	ThemeCSS  string
+	Theme     string
+	Banner    string
 	Types     []string
 	Roles     []string
 	Templates []store.Template
@@ -370,6 +372,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
 		ThemeCSS: s.cfg.Web.ThemeCSS,
+		Theme: s.cfg.Web.Theme, Banner: s.cfg.Web.Banner,
 		Types: EventTypes, Roles: Roles,
 		Templates: tpls}
 }

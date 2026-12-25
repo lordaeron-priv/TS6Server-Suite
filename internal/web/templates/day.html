@@ -6,8 +6,8 @@
 <title>{{.Date}} — RaidCal</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
-<body>
-<header><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 {{if not .Events}}
   <p class="empty">Keine Events an diesem Tag.</p>

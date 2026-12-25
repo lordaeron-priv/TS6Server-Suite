@@ -45,6 +45,12 @@ type Config struct {
 		// Pfad zum Stylesheet unter /static (alternatives Theme
 		// moeglich, z.B. "/static/style-smf.css")
 		ThemeCSS string `yaml:"theme_css"`
+		// Farb-Variante: wow|horde|alliance|fel|wotlk
+		// (WoW-DK/pbWoW-Vorbild: Fraktions-/Addon-Paletten)
+		Theme string `yaml:"theme"`
+		// Optionales Header-Artwork (Pfad unter /static, z.B.
+		// "/static/banner.jpg") — leer = Standard-Verlauf
+		Banner string `yaml:"banner"`
 	} `yaml:"web"`
 
 	Remind struct {
@@ -89,6 +95,11 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Web.ThemeCSS == "" {
 		c.Web.ThemeCSS = "/static/style.css"
+	}
+	switch c.Web.Theme {
+	case "horde", "alliance", "fel", "wotlk":
+	default:
+		c.Web.Theme = "wow"
 	}
 	// Pflichtfelder
 	var miss []string

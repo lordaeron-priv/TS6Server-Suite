@@ -189,22 +189,32 @@ text-transform:uppercase;letter-spacing:.5px}
    body.<variant> ueberschreibt nur die Palette — Layout bleibt.
    Wahl global via web.theme in config.yaml. */
 
-/* HORDE — Blutrot/Schwarz, warme Knochen-FG */
+/* HORDE — Blutrot/Schwarz, warme Knochen-FG
+   Artwork: pbWoW3 warlords (WoD/Orcs, GPL) */
 body.horde{--bg:#0f0808;--panel:#1c1210;--panel2:#261814;
 --panelhi:#331f18;--fg:#f0dcc8;--dim:#b08a72;--faint:#7d5f4d;
 --gold:#e3402f;--golddim:#c03a30;--golddark:#8a241c;
---edge:#5f2c22;--edge2:#381c14}
+--edge:#5f2c22;--edge2:#381c14;
+background:
+ linear-gradient(rgba(9,4,4,.78),rgba(9,4,4,.9)),
+ url("/static/bg-horde.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
 body.horde header{background:url("/static/stone.svg"),
 linear-gradient(#4a1812,#2a0f0c 55%,#180a08)}
 body.horde .btn{background:linear-gradient(rgba(122,32,21,.92),rgba(85,20,16,.94) 48%,rgba(56,13,9,.96)),
 url("/static/texture-panel.jpg") center/cover;
 border-color:#1c0604;color:#ffd9c8}
 
-/* ALLIANCE — Stahlblau + Löwen-Gold */
+/* ALLIANCE — Stahlblau + Löwen-Gold
+   Artwork: pbWoW3 heroes (Nexus-Blau, GPL) */
 body.alliance{--bg:#0a0e14;--panel:#121a26;--panel2:#17212f;
 --panelhi:#1e2a3c;--fg:#dce8f5;--dim:#8ea8c2;--faint:#5f7288;
 --gold:#f0c040;--golddim:#c9a84c;--golddark:#8f7434;
---edge:#2c4460;--edge2:#1c2a3c}
+--edge:#2c4460;--edge2:#1c2a3c;
+background:
+ linear-gradient(rgba(4,7,12,.78),rgba(4,7,12,.9)),
+ url("/static/bg-alliance.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
 body.alliance header{background:url("/static/stone.svg"),
 linear-gradient(#22344e,#14202f 55%,#0c141f)}
 body.alliance .btn{background:linear-gradient(rgba(58,90,128,.92),rgba(38,64,92,.94) 48%,rgba(24,42,62,.96)),
@@ -227,13 +237,90 @@ body.fel .btn{background:linear-gradient(rgba(74,122,32,.92),rgba(53,92,20,.94) 
 url("/static/texture-panel.jpg") center/cover;
 border-color:#0e2004;color:#eaffd0}
 
-/* WOTLK — Eisblau, kalt/entsaettigt */
+/* WOTLK — Eisblau, kalt/entsaettigt
+   Artwork: pbWoW3 wotlk (Icecrown, GPL) */
 body.wotlk{--bg:#0a0e12;--panel:#101820;--panel2:#141e28;
 --panelhi:#1a2836;--fg:#d5e5f0;--dim:#8aa2b5;--faint:#5f7080;
 --gold:#a8d8f0;--golddim:#7cb8dc;--golddark:#4a80a0;
---edge:#28404f;--edge2:#182630}
+--edge:#28404f;--edge2:#182630;
+background:
+ linear-gradient(rgba(5,8,11,.78),rgba(5,8,11,.9)),
+ url("/static/bg-wotlk.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
 body.wotlk header{background:url("/static/stone.svg"),
 linear-gradient(#28455c,#162632 55%,#0e1a22)}
 body.wotlk .btn{background:linear-gradient(rgba(58,106,138,.92),rgba(40,80,102,.94) 48%,rgba(26,54,70,.96)),
 url("/static/texture-panel.jpg") center/cover;
 border-color:#0a1c26;color:#e5f5ff}
+
+/* ===== Erweiterte Varianten (pbWoW3-Childstyles, GPL) ===== */
+
+/* WOW（= battlecry）— Classic-Gold; Artwork: pbWoW3 battlecry */
+body.wow{background:
+ linear-gradient(rgba(7,5,3,.78),rgba(7,5,3,.9)),
+ url("/static/bg-wow.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
+
+/* LEGION — Illidan-Teufelsgruen (fel ・)
+   Artwork: pbWoW3 legion (towers) */
+body.legion{--bg:#070b04;--panel:#101a0c;--panel2:#16240f;
+--panelhi:#1d3013;--fg:#d8ecc0;--dim:#8aa860;--faint:#5c7042;
+--gold:#7cd430;--golddim:#5fa824;--golddark:#3a7818;
+--edge:#2c461c;--edge2:#1c2e12;
+background:
+ linear-gradient(rgba(4,8,2,.8),rgba(4,8,2,.92)),
+ url("/static/bg-legion.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
+body.legion header{background:url("/static/stone.svg"),
+linear-gradient(#264418,#14280a 55%,#0c1804)}
+body.legion .btn{background:linear-gradient(rgba(64,116,24,.92),rgba(48,88,16,.94) 48%,rgba(32,60,8,.96)),
+url("/static/texture-panel.jpg") center/cover;
+border-color:#0a1c02;color:#e2ffc4}
+
+/* PANDARIA — Bernstein/Jade, warm
+   Artwork: pbWoW3 pandaria (Mists) */
+body.pandaria{--bg:#0e0a06;--panel:#181310;--panel2:#201812;
+--panelhi:#2a1f16;--fg:#f0e0c8;--dim:#b09468;--faint:#7d6a4d;
+--gold:#e8b04a;--golddim:#b8863a;--golddark:#8a6026;
+--edge:#4a3a24;--edge2:#2c2214;
+background:
+ linear-gradient(rgba(8,5,3,.78),rgba(8,5,3,.9)),
+ url("/static/bg-pandaria.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
+body.pandaria header{background:url("/static/stone.svg"),
+linear-gradient(#3a2c14,#221808 55%,#161004)}
+body.pandaria .btn{background:linear-gradient(rgba(122,88,32,.92),rgba(88,62,20,.94) 48%,rgba(60,42,10,.96)),
+url("/static/texture-panel.jpg") center/cover;
+border-color:#200e02;color:#ffedc8}
+
+/* DIABLO — dunkles Blutrot/Gothic
+   Artwork: pbWoW3 diablo */
+body.diablo{--bg:#0c0606;--panel:#161010;--panel2:#1e1414;
+--panelhi:#281a1a;--fg:#e0cec0;--dim:#a07868;--faint:#6e5044;
+--gold:#d8a04a;--golddim:#a87a38;--golddark:#7a5426;
+--edge:#48241c;--edge2:#2a1410;
+background:
+ linear-gradient(rgba(7,3,3,.8),rgba(7,3,3,.92)),
+ url("/static/bg-diablo.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
+body.diablo header{background:url("/static/stone.svg"),
+linear-gradient(#381410,#200a08 55%,#140504)}
+body.diablo .btn{background:linear-gradient(rgba(96,40,28,.92),rgba(70,26,18,.94) 48%,rgba(48,16,10,.96)),
+url("/static/texture-panel.jpg") center/cover;
+border-color:#180402;color:#ffd0b8}
+
+/* XMAS — eisig + warmes Licht
+   Artwork: pbWoW3 xmas */
+body.xmas{--bg:#0a0e12;--panel:#12181e;--panel2:#16202a;
+--panelhi:#1c2834;--fg:#e0ecf4;--dim:#90a8bc;--faint:#5f7482;
+--gold:#f0d06a;--golddim:#c8a84a;--golddark:#8f782e;
+--edge:#2a4254;--edge2:#18262f;
+background:
+ linear-gradient(rgba(5,8,12,.78),rgba(5,8,12,.9)),
+ url("/static/bg-xmas.jpg") center top / cover fixed no-repeat,
+ var(--bg)}
+body.xmas header{background:url("/static/stone.svg"),
+linear-gradient(#2a4056,#162430 55%,#0e1820)}
+body.xmas .btn{background:linear-gradient(rgba(94,88,40,.92),rgba(66,60,26,.94) 48%,rgba(44,40,14,.96)),
+url("/static/texture-panel.jpg") center/cover;
+border-color:#141804;color:#fff8d8}

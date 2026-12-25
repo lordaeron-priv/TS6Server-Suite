@@ -45,8 +45,8 @@ type Config struct {
 		// Pfad zum Stylesheet unter /static (alternatives Theme
 		// moeglich, z.B. "/static/style-smf.css")
 		ThemeCSS string `yaml:"theme_css"`
-		// Farb-Variante: wow|horde|alliance|fel|wotlk
-		// (WoW-DK/pbWoW-Vorbild: Fraktions-/Addon-Paletten)
+		// Farb-Variante: wow|horde|alliance|fel|wotlk|legion|pandaria|
+		// diablo|xmas (WoW-DK/pbWoW-Vorbild: Fraktions-/Addon-Paletten)
 		Theme string `yaml:"theme"`
 		// Optionales Header-Artwork (Pfad unter /static, z.B.
 		// "/static/banner.jpg") — leer = Default je Theme
@@ -61,6 +61,20 @@ type Config struct {
 	} `yaml:"remind"`
 
 	DBPath string `yaml:"db_path"` // SQLite-Datei
+}
+
+// themeAssets bildet web.theme auf {Banner, Logo} ab
+// (pbWoW3-Childstyle-Artwork unter internal/web/static, GPL).
+var themeAssets = map[string][2]string{
+	"wow":      {"/static/bg-wow.jpg", "/static/logo-wow.gif"},
+	"horde":    {"/static/bg-horde.jpg", "/static/logo-horde.png"},
+	"alliance": {"/static/bg-alliance.jpg", "/static/logo-alliance.png"},
+	"fel":      {"/static/bg-fel.jpg", "/static/logo-fel.png"},
+	"wotlk":    {"/static/bg-wotlk.jpg", "/static/logo-wotlk.png"},
+	"legion":   {"/static/bg-legion.jpg", "/static/logo-legion.png"},
+	"pandaria": {"/static/bg-pandaria.jpg", "/static/logo-pandaria.png"},
+	"diablo":   {"/static/bg-diablo.jpg", "/static/logo-diablo.png"},
+	"xmas":     {"/static/bg-xmas.jpg", "/static/logo-xmas.png"},
 }
 
 // Load liest + validiert eine config.yaml.
@@ -99,17 +113,19 @@ func Load(path string) (*Config, error) {
 		c.Web.ThemeCSS = "/static/style.css"
 	}
 	switch c.Web.Theme {
-	case "horde", "alliance", "fel", "wotlk":
+	case "horde", "alliance", "fel", "wotlk", "legion", "pandaria",
+		"diablo", "xmas":
 	default:
 		c.Web.Theme = "wow"
 	}
-	// Theme-Defaults: fel bekommt die echten pbWoW3-TBC-Assets
-	// (GPL), die uebrigen die prozeduralen SVG-Banner.
+	// Theme-Defaults: echte pbWoW3-Childstyle-Assets (GPL,
+	// avatharbe/PBWoW3style) je Theme; unbekannte Themes bekommen
+	// das prozedurale SVG-Banner.
 	if c.Web.Banner == "" {
-		if c.Web.Theme == "fel" {
-			c.Web.Banner = "/static/bg-fel.jpg"
+		if a, ok := themeAssets[c.Web.Theme]; ok {
+			c.Web.Banner = a[0]
 			if c.Web.Logo == "" {
-				c.Web.Logo = "/static/logo-fel.png"
+				c.Web.Logo = a[1]
 			}
 		} else {
 			c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"

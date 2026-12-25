@@ -88,6 +88,7 @@ func iconOf(t string) string {
 }
 
 // eicon = das anzuzeigende Icon (Event-Icon vor Typ-Icon).
+// Aktuell nur intern — die UI zeigt Typ-/Instanznamen als Text.
 func eicon(e store.Event) string {
 	if e.Icon != "" {
 		return e.Icon
@@ -95,24 +96,8 @@ func eicon(e store.Event) string {
 	return iconOf(e.Type)
 }
 
-// iconPalette = Schnellauswahl im Formular (frei erweiterbar —
-// Icons sind Freitext, hier nur Vorschlaege).
-var iconPalette = []string{
-	"🏰", "🐉", "⛏", "💀", "🔥", "🌋", "⚰", "🏆", "🧊", "🐍",
-	"🛡", "🕳", "⚔", "🍺", "📋", "🎯", "🏹", "🔮", "🐺", "🎂",
-}
-
-func roleTag(r string) string {
-	switch r {
-	case "tank":
-		return "🛡"
-	case "heal":
-		return "✚"
-	case "dps":
-		return "⚔"
-	}
-	return ""
-}
+// roleTag = Rollenname als Text (keine Symbole — nicht selbsterklaerend).
+func roleTag(r string) string { return r }
 
 // seq erzeugt [0..n) fuer Range-Schleifen.
 func seq(n int) []int {
@@ -343,7 +328,6 @@ type vm struct {
 	PublicURL string
 	Types     []string
 	Roles     []string
-	Icons     []string
 	Templates []store.Template
 }
 
@@ -352,7 +336,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	tpls, _ := s.st.ListTemplates()
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
-		Types: EventTypes, Roles: Roles, Icons: iconPalette,
+		Types: EventTypes, Roles: Roles,
 		Templates: tpls}
 }
 

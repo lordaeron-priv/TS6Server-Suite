@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Icon}} {{.Title}} — RaidCal</title>
+<title>{{.Title}} — RaidCal</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header><h1>{{.Icon}} #{{.ID}} {{.Title}}</h1>
+<header><h1>#{{.ID}} {{.Title}} <span class="badge">{{.Type}}</span></h1>
 <nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 <p><b>Start:</b> {{.StartStr}} · <b>Dauer:</b> {{.DurationMin}} min
@@ -90,13 +90,8 @@
   <label>Titel <input name="title" value="{{.Title}}" required></label>
   <label>Typ <select name="type">
     {{range .Types}}<option value="{{.}}"
-      {{if eq $.Type .}}selected{{end}}>{{icon .}} {{.}}</option>{{end}}
+      {{if eq $.Type .}}selected{{end}}>{{.}}</option>{{end}}
   </select></label>
-  <label>Icon <input name="icon" list="icons" maxlength="4"
-    value="{{.Icon}}" placeholder="Emoji — leer = Typ-Icon">
-    <datalist id="icons">
-      {{range .Icons}}<option value="{{.}}">{{end}}
-    </datalist></label>
   <label>Start <input type="datetime-local" name="start"
     value="{{.StartLocal}}" required></label>
   <label>Dauer (min) <input type="number" name="duration"

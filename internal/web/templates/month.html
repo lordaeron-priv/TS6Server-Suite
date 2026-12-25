@@ -42,7 +42,7 @@
       <div class="dnum">{{.Day}}</div>
       {{range .Events}}
       <a class="cev" href="/e/{{.ID}}" title="{{.Time}} {{.Title}}">
-        {{.Icon}} {{.Title}} <span class="t">{{.Time}}</span></a>
+        <span class="t">{{.Time}}</span> {{.Title}}</a>
       {{end}}
       <a class="dlink" href="/day?d={{.Date}}">Tag →</a>
       {{end}}

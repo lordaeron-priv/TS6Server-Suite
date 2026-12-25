@@ -167,10 +167,12 @@ func (s *Store) PendingReminders(nowTS int64) ([]Event, error) {
 }
 
 // DueTempChannels: Events deren Temp-Raum angelegt werden muss.
+// Nur zukuenftige Events — sonst entsteht ein Create/Delete-Loop
+// fuer bereits vergangene (ExpiredTempChannels killt sie sofort).
 func (s *Store) DueTempChannels(nowTS, leadSec int64) ([]Event, error) {
 	return s.queryEvents(`SELECT `+evCols+` FROM events
 		WHERE state='open' AND temp_channel=1 AND channel_cid=0
-		  AND start_ts - ? <= ?`, leadSec, nowTS)
+		  AND start_ts - ? <= ? AND start_ts > ?`, leadSec, nowTS, nowTS)
 }
 
 // ExpiredTempChannels: Temp-Raeume, deren Event vorbei ist (Ende+grace).

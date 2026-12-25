@@ -10,11 +10,10 @@
 <header><h1>Event-Vorlagen</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 {{if .Templates}}
-<table><thead><tr><th></th><th>Name</th><th>Typ</th><th>Dauer</th>
+<table><thead><tr><th>Name</th><th>Typ</th><th>Dauer</th>
   <th>Max</th><th>Temp</th><th></th></tr></thead>
 <tbody>{{range .Templates}}
-<tr><td>{{if .Icon}}{{.Icon}}{{else}}{{icon .Type}}{{end}}</td>
-  <td>{{.Name}}</td><td>{{.Type}}</td>
+<tr><td>{{.Name}}</td><td><span class="badge">{{.Type}}</span></td>
   <td>{{.DurationMin}} min</td><td>{{.MaxAttendees}}</td>
   <td>{{if .TempChannel}}✓{{end}}</td>
   <td><form method="post" action="/templates/{{.ID}}/delete">
@@ -26,13 +25,8 @@
 <form method="post" action="/templates" class="editform">
   <label>Name <input name="name" required autofocus></label>
   <label>Typ <select name="type">
-    {{range .Types}}<option value="{{.}}">{{icon .}} {{.}}</option>{{end}}
+    {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
   </select></label>
-  <label>Icon <input name="icon" list="icons" maxlength="4"
-    placeholder="Emoji — leer = Typ-Icon">
-    <datalist id="icons">
-      {{range .Icons}}<option value="{{.}}">{{end}}
-    </datalist></label>
   <label>Dauer (min) <input type="number" name="duration" value="120" min="1"></label>
   <label>Max. Teilnehmer (0=∞) <input type="number" name="max_attendees" value="0" min="0"></label>
   <label><input type="checkbox" name="temp_channel" checked> Temp-Channel</label>

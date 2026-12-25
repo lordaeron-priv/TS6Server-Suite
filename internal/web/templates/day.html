@@ -13,12 +13,12 @@
   <p class="empty">Keine Events an diesem Tag.</p>
 {{else}}
 <table>
-  <thead><tr><th></th><th>Event</th><th>Start</th><th>Dauer</th>
+  <thead><tr><th>Typ</th><th>Event</th><th>Start</th><th>Dauer</th>
     <th>✅</th><th>❔</th><th>❌</th><th>Ich</th></tr></thead>
   <tbody>
   {{range .Events}}
   <tr class="{{if ne .State "open"}}cancelled{{end}}">
-    <td>{{.Icon}}</td>
+    <td><span class="badge">{{.Type}}</span></td>
     <td><a href="/e/{{.ID}}">{{.Title}}</a></td>
     <td>{{.StartStr}}</td>
     <td>{{.DurationMin}} min</td>

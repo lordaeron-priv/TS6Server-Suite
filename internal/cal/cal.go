@@ -70,15 +70,10 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	return sb.String()
 }
 
-// roleTag = kurzes Rollen-Symbol hinter dem Namen.
+// roleTag = Rollenname als Text hinter dem Namen.
 func roleTag(r string) string {
-	switch r {
-	case "tank":
-		return " 🛡"
-	case "heal":
-		return " ✚"
-	case "dps":
-		return " ⚔"
+	if r == "" {
+		return ""
 	}
-	return ""
+	return " [" + r + "]"
 }

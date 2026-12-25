@@ -112,8 +112,8 @@ func (s *Sync) buildDescription() string {
 				no++
 			}
 		}
-		line := fmt.Sprintf("[b]%s #%d %s[/b]  —  %s (%d min)   ✅ %d",
-			eicon(e), e.ID, bbEscape(e.Title),
+		line := fmt.Sprintf("[b]#%d %s[/b]  —  %s (%d min)   ✅ %d",
+			e.ID, bbEscape(e.Title),
 			time.Unix(e.StartTS, 0).Format("02.01. 15:04"),
 			e.DurationMin, yes)
 		if e.MaxAttendees > 0 {

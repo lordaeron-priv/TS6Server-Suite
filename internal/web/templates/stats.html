@@ -10,10 +10,10 @@
 <header><h1>Anwesenheits-Statistik</h1><nav><a class="btn dim" href="/">← Kalender</a></nav></header>
 <main>
 {{if .Rows}}
-<table><thead><tr><th></th><th>Event</th><th>Datum</th>
+<table><thead><tr><th>Event</th><th>Datum</th>
   <th>Zugesagt</th><th>Anwesend</th><th>Quote</th></tr></thead>
 <tbody>{{range .Rows}}
-<tr><td>{{.Icon}}</td><td>{{.Title}}</td><td>{{.Date}}</td>
+<tr><td>{{.Title}}</td><td>{{.Date}}</td>
   <td>{{.SignedUp}}</td><td>{{.Attended}}</td>
   <td>{{if .SignedUp}}✓{{else}}—{{end}}</td></tr>
 {{end}}</tbody></table>

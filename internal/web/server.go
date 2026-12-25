@@ -82,7 +82,9 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 		lang: cfg.Bot.Lang, sessions: map[string]session{},
 		flashes: map[string]string{}}
 	// DB-Overlay ueber config.yaml anwenden
-	if ov, err := st.AllSettings(); err == nil {
+	if ov, err := st.AllSettings(); err != nil {
+		log.Error("settings overlay", "err", err)
+	} else {
 		for k, v := range ov {
 			cfg.ApplySetting(k, v)
 		}
@@ -908,13 +910,18 @@ func (s *Server) adminSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if v == "" {
 			v = s.yaml.Value(k) // Reset auf config.yaml
+			// banner/logo: "" muss den Theme-Default-Modus
+			// wiederherstellen — der aufgeloeste yaml-Pfad waere
+			// ein expliziter Override und wuerde User-Themes
+			// (rc_theme-Cookie) nicht mehr folgen.
+			if k == "web.banner" || k == "web.logo" {
+				v = ""
+			}
 		}
 		s.cfg.ApplySetting(k, v)
 	}
 	s.lang = s.cfg.Bot.Lang // PM-Defaults mitziehen
-	if s.OnChange != nil {
-		s.OnChange() // Channel-Name/Desc koennen sich geaendert haben
-	}
+	s.changed() // Channel-Name/Desc koennen sich geaendert haben
 	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
 }
 

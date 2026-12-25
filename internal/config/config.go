@@ -237,14 +237,33 @@ func (c *Config) ApplySetting(key, val string) {
 			c.Web.ThemeCSS = val
 		}
 	case "web.banner":
-		c.Web.Banner = val
-		if val == "none" {
-			c.Web.Banner = ""
+		if val == "" {
+			// "" = Theme-Default-Modus wiederherstellen
+			c.Web.bannerDefault = true
+			if a, ok := themeAssets[c.Web.Theme]; ok {
+				c.Web.Banner = a[0]
+			} else {
+				c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
+			}
+		} else {
+			c.Web.Banner = val
+			c.Web.bannerDefault = false
+			if val == "none" {
+				c.Web.Banner = ""
+			}
 		}
-		c.Web.bannerDefault = val == ""
 	case "web.logo":
-		c.Web.Logo = val
-		c.Web.logoDefault = val == ""
+		if val == "" {
+			c.Web.logoDefault = true
+			if a, ok := themeAssets[c.Web.Theme]; ok {
+				c.Web.Logo = a[1]
+			} else {
+				c.Web.Logo = ""
+			}
+		} else {
+			c.Web.Logo = val
+			c.Web.logoDefault = false
+		}
 	case "web.public_url":
 		c.Web.PublicURL = val
 	case "bot.lang":
@@ -252,7 +271,7 @@ func (c *Config) ApplySetting(key, val string) {
 			c.Bot.Lang = val
 		}
 	case "bot.token_min":
-		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+		if n, err := strconv.Atoi(val); err == nil && n > 0 && n <= 10080 {
 			c.Bot.TokenMin = n
 		}
 	case "calendar.channel_name":
@@ -264,7 +283,7 @@ func (c *Config) ApplySetting(key, val string) {
 	case "calendar.planners":
 		c.Calendar.Planners = splitList(val)
 	case "remind.default_min":
-		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+		if n, err := strconv.Atoi(val); err == nil && n > 0 && n <= 10080 {
 			c.Remind.DefaultMin = n
 		}
 	case "web.admin_token":
@@ -318,10 +337,18 @@ func splitList(s string) []string {
 }
 
 // inList: cldbid direkt genannt, Mitglied in einer "sg:N"-Gruppe,
-// oder "*" = jeder eingeloggte User.
-func inList(list []string, cldbid string, sgs []string) bool {
+// oder (nur wenn allowStar) "*" = jeder eingeloggte User.
+// allowStar=false fuer Admins: "*" dort waere Vollzugriff fuer alle.
+func inList(list []string, cldbid string, sgs []string,
+	allowStar bool) bool {
 	for _, a := range list {
-		if a == "*" || a == cldbid {
+		if a == "*" {
+			if allowStar {
+				return true
+			}
+			continue
+		}
+		if a == cldbid {
 			return true
 		}
 		if strings.HasPrefix(a, "sg:") {
@@ -335,14 +362,15 @@ func inList(list []string, cldbid string, sgs []string) bool {
 	return false
 }
 
-// IsAdmin = Vollzugriff (Hoster).
+// IsAdmin = Vollzugriff (Hoster). Kein "*" hier —
+// das waere Volladmin fuer jeden Eingeloggten.
 func (c *Config) IsAdmin(cldbid string, clientSgs []string) bool {
-	return inList(c.Calendar.Admins, cldbid, clientSgs)
+	return inList(c.Calendar.Admins, cldbid, clientSgs, false)
 }
 
 // IsPlanner = darf Events anlegen + eigene verwalten
-// (Admins implizit eingeschlossen).
+// (Admins implizit eingeschlossen; "*" offen fuer alle).
 func (c *Config) IsPlanner(cldbid string, clientSgs []string) bool {
 	return c.IsAdmin(cldbid, clientSgs) ||
-		inList(c.Calendar.Planners, cldbid, clientSgs)
+		inList(c.Calendar.Planners, cldbid, clientSgs, true)
 }

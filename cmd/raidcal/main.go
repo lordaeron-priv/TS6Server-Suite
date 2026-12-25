@@ -23,10 +23,15 @@ import (
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur config.yaml")
+	dbg := flag.Bool("debug", false, "Debug-Logging (inkl. Query-Rohzeilen)")
 	flag.Parse()
 
+	lvl := slog.LevelInfo
+	if *dbg {
+		lvl = slog.LevelDebug
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr,
-		&slog.HandlerOptions{Level: slog.LevelInfo}))
+		&slog.HandlerOptions{Level: lvl}))
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -21,6 +22,14 @@ import (
 
 	"golang.org/x/crypto/ssh"
 )
+
+func mustStderr(s *ssh.Session) io.Reader {
+	r, err := s.StderrPipe()
+	if err != nil {
+		return strings.NewReader("")
+	}
+	return r
+}
 
 // Result einer Query-Antwort.
 type Result struct {
@@ -132,6 +141,7 @@ func (c *Client) Connect() error {
 	}
 	c.sshC, c.sess = cl, sess
 
+	go io.Copy(io.Discard, mustStderr(sess)) // stderr drainen
 	go c.readLoop(out)
 	go c.writeLoop(in)
 	go c.keepalive()
@@ -173,10 +183,11 @@ func (c *Client) readLoop(out interface{ Read([]byte) (int, error) }) {
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 0, 1<<20), 4<<20) // lange Snapshot-Zeilen
 	for sc.Scan() {
-		line := strings.TrimRight(sc.Text(), "\r")
+		line := strings.Trim(sc.Text(), "\r\n")
 		if line == "" {
 			continue
 		}
+		c.log.Debug("query <<", "line", line)
 		if strings.HasPrefix(line, "notify") {
 			c.dispatchNotify(line)
 			continue
@@ -211,6 +222,7 @@ func (c *Client) writeLoop(in interface{ Write([]byte) (int, error) }) {
 			c.mu.Lock()
 			c.inflight = append(c.inflight, req)
 			c.mu.Unlock()
+			c.log.Debug("query >>", "line", req.line)
 			if _, err := in.Write([]byte(req.line + "\n")); err != nil {
 				c.mu.Lock()
 				c.inflight = c.inflight[:len(c.inflight)-1]

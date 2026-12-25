@@ -128,7 +128,7 @@
   "ui.ad.remind": "Erinnerung (Min. vor Start)",
   "ui.ad.admins": "Admins (cldbid/sg:N)",
   "ui.ad.planners": "Planer (cldbid/sg:N)",
-  "ui.ad.listhint": "Kommagetrennt; leer = config.yaml-Liste.",
+  "ui.ad.listhint": "Kommagetrennt; leer = config.yaml-Liste; * = jeder Eingeloggte.",
   "ui.ad.iface": "Schnittstelle (TS-Query)",
   "ui.ad.ro": "Nur lesbar — Änderung in config.yaml + Neustart.",
   "ui.ad.sec": "Sicherheit",

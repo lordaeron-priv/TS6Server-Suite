@@ -356,9 +356,15 @@ func (s *Server) newSession(w http.ResponseWriter, se session) {
 }
 
 // canPlan = Session darf Events anlegen/verwalten.
+// Global gebannte User duerfen auch nicht planen.
 func (s *Server) canPlan(se session) bool {
-	return se.admin ||
-		s.cfg.IsPlanner(se.cldbid, se.sgs)
+	if se.admin {
+		return true
+	}
+	if s.st.IsBanned(se.cldbid, 0) {
+		return false
+	}
+	return s.cfg.IsPlanner(se.cldbid, se.sgs)
 }
 
 // gated = eingeloggt + Planer-Recht nötig.

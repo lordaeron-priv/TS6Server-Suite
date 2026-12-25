@@ -307,10 +307,11 @@ func splitList(s string) []string {
 	return out
 }
 
-// inList: cldbid direkt genannt oder Mitglied in einer "sg:N"-Gruppe.
+// inList: cldbid direkt genannt, Mitglied in einer "sg:N"-Gruppe,
+// oder "*" = jeder eingeloggte User.
 func inList(list []string, cldbid string, sgs []string) bool {
 	for _, a := range list {
-		if a == cldbid {
+		if a == "*" || a == cldbid {
 			return true
 		}
 		if strings.HasPrefix(a, "sg:") {

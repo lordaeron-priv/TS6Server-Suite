@@ -128,7 +128,7 @@
   "ui.ad.remind": "Reminder (min before start)",
   "ui.ad.admins": "Admins (cldbid/sg:N)",
   "ui.ad.planners": "Planners (cldbid/sg:N)",
-  "ui.ad.listhint": "Comma-separated; empty = config.yaml list.",
+  "ui.ad.listhint": "Comma-separated; empty = config.yaml list; * = every logged-in user.",
   "ui.ad.iface": "Interface (TS Query)",
   "ui.ad.ro": "Read-only — change in config.yaml + restart.",
   "ui.ad.sec": "Security",

@@ -139,7 +139,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	case "me":
 		reply = b.cmdMe(cldbid, nick)
 	case "add":
-		if !b.cfg.IsPlanner(cldbid, sgs) {
+		if !b.cfg.IsPlanner(cldbid, sgs) || b.st.IsBanned(cldbid, 0) {
 			reply = i18n.T(b.lang, "admin_only")
 		} else {
 			reply = b.cmdAdd(args, cldbid)

@@ -85,7 +85,38 @@ func Open(path string) (*Store, error) {
 	for _, m := range migrations {
 		db.ExecContext(context.Background(), m)
 	}
-	return &Store{db: db}, nil
+	s := &Store{db: db}
+	s.seedTemplates()
+	return s, nil
+}
+
+// seedTemplates legt einmalig Standard-Instanz-Vorlagen an
+// (nur wenn die Tabelle leer ist — Fehler unkritisch).
+func (s *Store) seedTemplates() {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM templates`).Scan(&n)
+	if n > 0 {
+		return
+	}
+	for _, t := range []Template{
+		{Name: "Karazhan", Type: "raid", DurationMin: 180, MaxAttendees: 10, TempChannel: true},
+		{Name: "Gruul's Lair", Type: "raid", DurationMin: 120, MaxAttendees: 25, TempChannel: true},
+		{Name: "Magtheridon's Lair", Type: "raid", DurationMin: 90, MaxAttendees: 25, TempChannel: true},
+		{Name: "Serpentshrine Cavern", Type: "raid", DurationMin: 240, MaxAttendees: 25, TempChannel: true},
+		{Name: "Tempest Keep", Type: "raid", DurationMin: 240, MaxAttendees: 25, TempChannel: true},
+		{Name: "Mount Hyjal", Type: "raid", DurationMin: 240, MaxAttendees: 25, TempChannel: true},
+		{Name: "Black Temple", Type: "raid", DurationMin: 240, MaxAttendees: 25, TempChannel: true},
+		{Name: "Zul'Aman", Type: "raid", DurationMin: 120, MaxAttendees: 10, TempChannel: true},
+		{Name: "Sunwell Plateau", Type: "raid", DurationMin: 240, MaxAttendees: 25, TempChannel: true},
+		{Name: "Heroic Dungeon", Type: "dungeon", DurationMin: 90, MaxAttendees: 5, TempChannel: true},
+		{Name: "Dungeon Run", Type: "dungeon", DurationMin: 60, MaxAttendees: 5, TempChannel: true},
+		{Name: "Battlegrounds", Type: "pvp", DurationMin: 120, TempChannel: true},
+		{Name: "Arena", Type: "pvp", DurationMin: 60, TempChannel: true},
+		{Name: "Gildentreffen", Type: "social", DurationMin: 60},
+		{Name: "Raid-Meeting", Type: "meeting", DurationMin: 30},
+	} {
+		s.CreateTemplate(&t)
+	}
 }
 
 func (s *Store) Close() error { return s.db.Close() }

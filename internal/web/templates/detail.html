@@ -14,6 +14,21 @@
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{if .ChannelName}}<p><b>Channel:</b> {{.ChannelName}}{{end}}
 
+{{if .LoggedIn}}
+<div class="rsvpbox">
+  <b>Dabei?</b>
+  <form method="post" action="/e/{{.ID}}/rsvp" class="rsvpbtns">
+    <button name="state" value="yes" class="btn yes">✅ Ja</button>
+    <button name="state" value="maybe" class="btn maybe">❔ Vielleicht</button>
+    <button name="state" value="no" class="btn no">❌ Nein</button>
+  </form>
+  {{if .MyState}}<p class="mystate">Deine Antwort: <b>{{.MyState}}</b></p>{{end}}
+</div>
+{{else}}
+<p class="empty">Zum Anmelden: im TS-Channel <code>!kalender</code> tippen
+→ Link klicken.</p>
+{{end}}
+
 <h2>Teilnehmer</h2>
 {{if .RSVPs}}
 <table><thead><tr><th>Name</th><th>Status</th><th>Notiz</th></tr></thead>
@@ -22,7 +37,7 @@
 {{end}}</tbody></table>
 {{else}}<p class="empty">Noch keine Anmeldungen.</p>{{end}}
 
-{{if .IsAdmin}}
+{{if .CanEdit}}
 <h2>Bearbeiten</h2>
 <form method="post" action="/e/{{.ID}}/edit" class="editform">
   <label>Titel <input name="title" value="{{.Title}}" required></label>

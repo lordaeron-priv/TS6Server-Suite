@@ -58,7 +58,7 @@ func main() {
 	b.OnChange = trigger
 	sess.ConnectedFunc = trigger
 
-	webSrv, err := web.New(cfg, st, log)
+	webSrv, err := web.New(cfg, st, b, log)
 	if err != nil {
 		log.Error("web", "err", err)
 		os.Exit(1)

@@ -1,16 +1,18 @@
 {
-  "help": "Befehle: !events | !event <id> | !rsvp <id> ja|nein|vielleicht [notiz] | !me | !help",
+  "help": "Befehle: !events | !event <id> | !ja !nein !vll [id] | !rsvp [id] ja|nein|vielleicht [notiz] | !me | !kalender (Web-Login) | !help",
   "no_events": "Keine kommenden Events.",
   "events_header": "Kommende Events:",
   "event_line": "#%d — %s (%s, %d min) — Zusagen: %d",
   "rsvp_saved": "Anmeldung gespeichert: #%d → %s",
   "rsvp_bad_state": "Ungültiger Status — ja|nein|vielleicht",
   "event_not_found": "Event #%d nicht gefunden.",
-  "admin_only": "Nur Admins.",
+  "admin_only": "Keine Berechtigung.",
   "usage_add": "Syntax: !add <Titel>|<JJJJ-MM-TT HH:MM>|<Minuten>[|<Beschreibung>]",
   "added": "Event #%d angelegt: %s",
   "cancelled": "Event #%d abgesagt.",
   "usage_cancel": "Syntax: !cancel <id>",
   "reminder": "⏰ Erinnerung: #%d %s startet in %d min (%s)",
+  "kalender_pm": "Dein Kalender-Login (10 min gültig): %s",
+  "kalender_sent": "Login-Link per PM gesendet.",
   "web_link": "Kalender: %s"
 }

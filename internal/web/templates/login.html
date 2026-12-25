@@ -8,10 +8,22 @@
 </head>
 <body>
 <main class="loginbox">
-<h1>Admin-Login</h1>
+<h1>Login</h1>
+
+<p class="empty">Am einfachsten: im TS-Channel <code>!kalender</code>
+tippen → Link aus der PM klicken. Alternativ hier mit
+TS-Nick + Token einloggen:</p>
+
 <form method="post" action="/login">
-  <input type="password" name="token" placeholder="Admin-Token" required autofocus>
+  <input name="nick" placeholder="Dein TS-Nick">
+  <input name="token" placeholder="Token aus !kalender-PM">
   <button class="btn">Login</button>
+</form>
+
+<h2>Admin</h2>
+<form method="post" action="/login">
+  <input type="password" name="token" placeholder="Admin-Token">
+  <button class="btn dim">Admin-Login</button>
 </form>
 </main>
 </body>

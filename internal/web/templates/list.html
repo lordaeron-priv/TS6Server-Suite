@@ -10,10 +10,15 @@
 <header>
   <h1>📅 RaidCal</h1>
   <nav>
-    {{if .IsAdmin}}<a class="btn" href="/new">+ Event</a>
-    <form method="post" action="/logout" style="display:inline">
-      <button class="btn dim">Logout</button></form>
-    {{else}}<a class="btn dim" href="/login">Admin-Login</a>{{end}}
+    {{if .LoggedIn}}
+      <span class="nick">{{.Nick}}</span>
+      {{if .CanPlan}}<a class="btn" href="/new">+ Event</a>{{end}}
+      <form method="post" action="/logout" style="display:inline">
+        <button class="btn dim">Logout</button></form>
+    {{else}}
+      <a class="btn dim" href="/login">Login</a>
+      <span class="hint">im TS-Channel: <code>!kalender</code></span>
+    {{end}}
   </nav>
 </header>
 <main>
@@ -22,7 +27,7 @@
 {{else}}
 <table>
   <thead><tr><th>#</th><th>Event</th><th>Start</th><th>Dauer</th>
-    <th>✅</th><th>❔</th><th>❌</th><th></th></tr></thead>
+    <th>✅</th><th>❔</th><th>❌</th><th>Ich</th></tr></thead>
   <tbody>
   {{range .Events}}
   <tr class="{{if ne .State "open"}}cancelled{{end}}">
@@ -31,13 +36,15 @@
     <td>{{.StartStr}}</td>
     <td>{{.DurationMin}} min</td>
     <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
-    <td>{{if $.IsAdmin}}<a href="/e/{{.ID}}">✏️</a>{{end}}</td>
+    <td>{{.MyState}}</td>
   </tr>
   {{end}}
   </tbody>
 </table>
 {{end}}
 </main>
-<footer>ts6-calbot · RSVP per PM an den Bot: <code>!rsvp &lt;id&gt; ja|nein|vielleicht</code></footer>
+<footer>ts6-calbot · im TS-Channel: <code>!events</code> ·
+  <code>!ja</code> <code>!nein</code> <code>!vll</code> ·
+  <code>!kalender</code> für Web-Login</footer>
 </body>
 </html>

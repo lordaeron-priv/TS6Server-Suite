@@ -19,16 +19,20 @@ bot:
 
 calendar:
   channel_name: "📅 Kalender"    # Anzeige-Channel ("" = aus)
-  channel_desc: "Kommende Events — RSVP per PM an den Bot oder im Web:"
-  # Admin-Rechte: cldbids direkt ODER Servergruppen mit "sg:"-Prefix
-  admins:
-    # - "sg:6"                   # z.B. Server-Admin-Gruppe
-    # - "42"                     # oder einzelne cldbid
+  channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"
+  # Rechte kommen aus TS-Servergruppen ("sg:N") oder cldbids:
+  admins:                        # Vollzugriff (Hoster)
+    # - "sg:6"
+    # - "42"
+  planners:                      # Events anlegen + eigene verwalten (Gilde)
+    # - "sg:21"
 
 web:
   listen: ":8090"                # "" = Web-UI aus
-  admin_token: "CHANGE-ME"       # Login-Token fuer Bearbeitung
-  public_url: ""                 # externe URL (Banner-/Topic-Link), z.B. "https://cal.example.com"
+  admin_token: "CHANGE-ME"       # Admin-Login (Hoster)
+  # URL unter der die UI fuer USER erreichbar ist — !kalender-Link.
+  # LAN: "http://<ip>:8090" · oeffentlich: dyn-dns+Port-Forward
+  public_url: ""
 
 remind:
   default_min: 15                # Standard-Erinnerung vor Start

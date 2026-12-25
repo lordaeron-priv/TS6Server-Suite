@@ -97,25 +97,24 @@ func (s *Sync) buildDescription() string {
 		sb.WriteString("[i]Keine kommenden Events.[/i]")
 		return sb.String()
 	}
-	sb.WriteString("[table]\n")
 	for _, e := range evs {
 		rsvps, _ := s.st.ListRSVPs(e.ID)
-		var yes, maybe int
+		var yes, maybe, no int
 		for _, r := range rsvps {
 			switch r.State {
 			case "yes":
 				yes++
 			case "maybe":
 				maybe++
+			case "no":
+				no++
 			}
 		}
-		sb.WriteString(fmt.Sprintf("[tr][td]#%d[/td][td]%s[/td]"+
-			"[td]%s[/td][td]%d min[/td][td]✅%d ❔%d[/td][/tr]\n",
+		sb.WriteString(fmt.Sprintf("[b]#%d %s[/b]  —  %s (%d min)   ✅ %d  ❔ %d  ❌ %d\n",
 			e.ID, bbEscape(e.Title),
 			time.Unix(e.StartTS, 0).Format("02.01. 15:04"),
-			e.DurationMin, yes, maybe))
+			e.DurationMin, yes, maybe, no))
 	}
-	sb.WriteString("[/table]")
 	return sb.String()
 }
 
@@ -131,14 +130,29 @@ func (s *Sync) nextLine() string {
 }
 
 // CreateTempChannel legt den Event-Raum an (vom Scheduler gerufen).
+// Topic + Beschreibung tragen die Event-Infos (Start, Dauer, RSVP-Stand).
 func (s *Sync) CreateTempChannel(e *store.Event) (int64, error) {
 	name := e.ChannelName
 	if name == "" {
 		name = "🗓 " + e.Title
 	}
+	var desc strings.Builder
+	desc.WriteString(fmt.Sprintf("[b]%s[/b]\n%s — %d min",
+		bbEscape(e.Title),
+		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), e.DurationMin))
+	if e.Description != "" {
+		desc.WriteString("\n\n" + bbEscape(e.Description))
+	}
+	if s.cfg.Web.PublicURL != "" {
+		desc.WriteString("\n\n[url=" + s.cfg.Web.PublicURL + "]" +
+			s.cfg.Web.PublicURL + "[/url]")
+	}
 	r := s.q.Exec((&query.Command{Name: "channelcreate"}).
 		P("channel_name", name).
-		P("channel_flag_temporary", "1"))
+		P("channel_flag_semi_permanent", "1").
+		P("channel_topic", fmt.Sprintf("Event #%d — %s",
+			e.ID, time.Unix(e.StartTS, 0).Format("15:04"))).
+		P("channel_description", desc.String()))
 	if !r.OK {
 		return 0, fmt.Errorf("channelcreate: %s", r.Message)
 	}

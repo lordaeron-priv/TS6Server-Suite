@@ -19,7 +19,9 @@ import (
 type Session struct {
 	cfg *config.Config
 	log *slog.Logger
-	cur atomic.Pointer[query.Client]
+	cur      atomic.Pointer[query.Client]
+	selfClid atomic.Value // string — eigener clid
+	calCid   atomic.Value // string — Kalender-Channel-cid
 
 	// NotifyFunc wird an jede (neu verbundene) Session gehaengt.
 	NotifyFunc func(name string, props map[string]string)
@@ -87,10 +89,27 @@ func (s *Session) connectOnce() error {
 	// Bot-Name setzen
 	cl.Exec((&query.Command{Name: "clientupdate"}).
 		P("client_nickname", s.cfg.Bot.Name))
-	// PM-Notifies abonnieren
-	if r := cl.Exec((&query.Command{Name: "servernotifyregister"}).
-		P("event", "textprivate")); !r.OK {
-		s.log.Warn("notifyregister textprivate", "err", r.Message)
+	// Eigenen clid merken (fuer clientmove + Selbst-Filter)
+	if r := cl.Exec(&query.Command{Name: "whoami"}); r.OK &&
+		len(r.Rows) > 0 {
+		s.selfClid.Store(r.Rows[0]["client_id"])
+	}
+	// In den Kalender-Channel ziehen → sichtbar + Channel-Chat
+	if cid := s.findChannel(cl, s.cfg.Calendar.ChannelName); cid != "" {
+		s.calCid.Store(cid)
+		if me, _ := s.selfClid.Load().(string); me != "" {
+			if r := cl.Exec((&query.Command{Name: "clientmove"}).
+				P("clid", me).P("cid", cid)); !r.OK {
+				s.log.Warn("clientmove Kalender", "err", r.Message)
+			}
+		}
+	}
+	// PM- + Channel-Notifies abonnieren
+	for _, ev := range []string{"textprivate", "textchannel"} {
+		if r := cl.Exec((&query.Command{Name: "servernotifyregister"}).
+			P("event", ev)); !r.OK {
+			s.log.Warn("notifyregister", "event", ev, "err", r.Message)
+		}
 	}
 	s.cur.Store(cl)
 	s.log.Info("query-session steht", "host", qc.Host, "sid", qc.Sid)
@@ -119,6 +138,41 @@ func (s *Session) IsOpen() bool {
 func (s *Session) SendPM(clid, msg string) query.Result {
 	return s.Exec((&query.Command{Name: "sendtextmessage"}).
 		P("targetmode", "1").P("target", clid).P("msg", msg))
+}
+
+// SelfClid = eigener Client-ID (nach Connect).
+func (s *Session) SelfClid() string {
+	v, _ := s.selfClid.Load().(string)
+	return v
+}
+
+// CalCid = cid des Kalender-Channels (nach Connect, "" wenn nicht da).
+func (s *Session) CalCid() string {
+	v, _ := s.calCid.Load().(string)
+	return v
+}
+
+// SendChannel sendet Text in einen Channel (targetmode=2).
+func (s *Session) SendChannel(cid, msg string) query.Result {
+	return s.Exec((&query.Command{Name: "sendtextmessage"}).
+		P("targetmode", "2").P("target", cid).P("msg", msg))
+}
+
+// findChannel sucht cid per (unescaped) channel_name.
+func (s *Session) findChannel(cl *query.Client, name string) string {
+	if name == "" {
+		return ""
+	}
+	r := cl.Exec(&query.Command{Name: "channellist"})
+	if !r.OK {
+		return ""
+	}
+	for _, row := range r.Rows {
+		if row["channel_name"] == name {
+			return row["cid"]
+		}
+	}
+	return ""
 }
 
 // ClientDBID loest clid → cldbid + nickname + servergroups auf.

@@ -6,9 +6,12 @@
 package bot
 
 import (
+	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lordaeron-priv/ts6-calbot/internal/cal"
@@ -22,10 +25,20 @@ import (
 type QueryAPI interface {
 	Exec(c *query.Command) query.Result
 	SendPM(clid, msg string) query.Result
+	SendChannel(cid, msg string) query.Result
+	SelfClid() string
+	CalCid() string
 	ClientDBID(clid string) (cldbid, nick string, sgs []string)
 }
 
-// Bot verarbeitet PM-Kommandos.
+// loginToken = Einmal-Token fuer den Web-Login (!kalender-Link).
+type loginToken struct {
+	cldbid, nick string
+	sgs          []string
+	expires      time.Time
+}
+
+// Bot verarbeitet PM-/Channel-Kommandos.
 type Bot struct {
 	cfg *config.Config
 	st  *store.Store
@@ -33,17 +46,43 @@ type Bot struct {
 	log *slog.Logger
 	lang string
 	OnChange func() // Sync-Trigger (Kalender-Channel neu rendern)
+
+	tokMu  sync.Mutex
+	tokens map[string]loginToken
 }
 
 func New(cfg *config.Config, st *store.Store, q QueryAPI,
 	log *slog.Logger) *Bot {
-	return &Bot{cfg: cfg, st: st, q: q, log: log, lang: cfg.Bot.Lang}
+	return &Bot{cfg: cfg, st: st, q: q, log: log, lang: cfg.Bot.Lang,
+		tokens: map[string]loginToken{}}
+}
+
+// RedeemToken loest einen Login-Token ein (Web /auth?t=).
+// Einmalig + 10 min TTL. Liefert cldbid+nick+sgs des Users.
+func (b *Bot) RedeemToken(token string) (cldbid, nick string,
+	sgs []string, ok bool) {
+	b.tokMu.Lock()
+	defer b.tokMu.Unlock()
+	now := time.Now()
+	for t, w := range b.tokens {
+		if now.After(w.expires) {
+			delete(b.tokens, t)
+		}
+	}
+	lt, found := b.tokens[token]
+	if !found {
+		return "", "", nil, false
+	}
+	delete(b.tokens, token)
+	return lt.cldbid, lt.nick, lt.sgs, true
 }
 
 // HandleTextMessage — aus notifytextmessage.
-// invokerclid = clid des Schreibers (Query-Client-Ziel, targetmode=1).
+// targetmode=1: PM an den Bot → Antwort per PM.
+// targetmode=2: Channel-Chat → Antwort in denselben Channel.
 func (b *Bot) HandleTextMessage(props map[string]string) {
-	if props["targetmode"] != "1" { // nur private Nachrichten an uns
+	mode := props["targetmode"]
+	if mode != "1" && mode != "2" {
 		return
 	}
 	msg := strings.TrimSpace(props["msg"])
@@ -51,8 +90,23 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		return
 	}
 	clid := props["invokerid"]
-	if clid == "" {
+	if clid == "" || clid == b.q.SelfClid() {
 		return
+	}
+	// Antwort-Ziel: PM → invoker, Channel → Kalender-Channel
+	// (notify liefert bei targetmode=2 kein target-Feld)
+	var replyFn func(string)
+	if mode == "1" {
+		replyFn = func(l string) { b.q.SendPM(clid, l) }
+	} else {
+		cid := props["target"]
+		if cid == "" {
+			cid = b.q.CalCid()
+		}
+		if cid == "" {
+			return
+		}
+		replyFn = func(l string) { b.q.SendChannel(cid, l) }
 	}
 	cldbid, nick, sgs := b.q.ClientDBID(clid)
 	parts := strings.Fields(msg)
@@ -69,25 +123,29 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		reply = b.cmdEvent(args)
 	case "rsvp":
 		reply = b.cmdRSVP(cldbid, nick, args)
+	case "ja", "yes":
+		reply = b.cmdQuick(cldbid, nick, "yes", args)
+	case "nein", "no":
+		reply = b.cmdQuick(cldbid, nick, "no", args)
+	case "vll", "vielleicht", "maybe":
+		reply = b.cmdQuick(cldbid, nick, "maybe", args)
+	case "kalender", "web", "k":
+		reply = b.cmdKalender(clid, cldbid, nick, sgs)
 	case "me":
 		reply = b.cmdMe(cldbid, nick)
 	case "add":
-		if !b.cfg.IsAdmin(cldbid, sgs) {
+		if !b.cfg.IsPlanner(cldbid, sgs) {
 			reply = i18n.T(b.lang, "admin_only")
 		} else {
-			reply = b.cmdAdd(args, nick)
+			reply = b.cmdAdd(args, cldbid)
 		}
 	case "cancel":
-		if !b.cfg.IsAdmin(cldbid, sgs) {
-			reply = i18n.T(b.lang, "admin_only")
-		} else {
-			reply = b.cmdCancel(args)
-		}
+		reply = b.cmdCancel(args, cldbid, sgs)
 	default:
 		reply = i18n.T(b.lang, "help")
 	}
 	for _, line := range strings.Split(reply, "\n") {
-		b.q.SendPM(clid, line)
+		replyFn(line)
 	}
 }
 
@@ -120,21 +178,64 @@ func (b *Bot) cmdEvent(args []string) string {
 	return cal.FormatEvent(b.lang, e, rsvps)
 }
 
+// nextEvent = das naechste offene Event (fuer id-lose Kommandos).
+func (b *Bot) nextEvent() (*store.Event, error) {
+	evs, err := b.st.ListEvents(time.Now().Unix(), false)
+	if err != nil || len(evs) == 0 {
+		return nil, err
+	}
+	return &evs[0], nil
+}
+
 func (b *Bot) cmdRSVP(cldbid, nick string, args []string) string {
-	id, ok := atoiArg(args, 0)
-	if !ok || len(args) < 2 {
+	if len(args) == 0 {
 		return i18n.T(b.lang, "help")
 	}
-	state, ok := cal.ParseState(args[1])
+	// id optional: "!rsvp ja" → naechstes Event
+	var id int64
+	stateIdx := 0
+	if v, ok := atoiArg(args, 0); ok {
+		id = v
+		stateIdx = 1
+	} else {
+		e, err := b.nextEvent()
+		if err != nil {
+			return i18n.T(b.lang, "no_events")
+		}
+		id = e.ID
+	}
+	if len(args) <= stateIdx {
+		return i18n.T(b.lang, "help")
+	}
+	state, ok := cal.ParseState(args[stateIdx])
 	if !ok {
 		return i18n.T(b.lang, "rsvp_bad_state")
 	}
+	note := ""
+	if len(args) > stateIdx+1 {
+		note = strings.Join(args[stateIdx+1:], " ")
+	}
+	return b.setRSVP(id, cldbid, nick, state, note)
+}
+
+// cmdQuick = Kurzform !ja/!nein/!vll [id].
+func (b *Bot) cmdQuick(cldbid, nick, state string, args []string) string {
+	var id int64
+	if v, ok := atoiArg(args, 0); ok {
+		id = v
+	} else {
+		e, err := b.nextEvent()
+		if err != nil {
+			return i18n.T(b.lang, "no_events")
+		}
+		id = e.ID
+	}
+	return b.setRSVP(id, cldbid, nick, state, "")
+}
+
+func (b *Bot) setRSVP(id int64, cldbid, nick, state, note string) string {
 	if _, err := b.st.GetEvent(id); err != nil {
 		return i18n.T(b.lang, "event_not_found", id)
-	}
-	note := ""
-	if len(args) > 2 {
-		note = strings.Join(args[2:], " ")
 	}
 	if err := b.st.SetRSVP(&store.RSVP{
 		EventID: id, Cldbid: cldbid, Name: nick, State: state,
@@ -146,6 +247,25 @@ func (b *Bot) cmdRSVP(cldbid, nick string, args []string) string {
 		go b.OnChange()
 	}
 	return i18n.T(b.lang, "rsvp_saved", id, state)
+}
+
+// cmdKalender: Einmal-Token → Login-Link per PM.
+func (b *Bot) cmdKalender(clid, cldbid, nick string,
+	sgs []string) string {
+	buf := make([]byte, 16)
+	rand.Read(buf)
+	token := fmt.Sprintf("%x", buf)
+	b.tokMu.Lock()
+	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
+		expires: time.Now().Add(10 * time.Minute)}
+	b.tokMu.Unlock()
+	link := token // Fallback: nacktes Token zum Eintippen
+	if b.cfg.Web.PublicURL != "" {
+		link = strings.TrimSuffix(b.cfg.Web.PublicURL, "/") +
+			"/auth?t=" + token
+	}
+	b.q.SendPM(clid, i18n.T(b.lang, "kalender_pm", link))
+	return i18n.T(b.lang, "kalender_sent")
 }
 
 func (b *Bot) cmdMe(cldbid, nick string) string {
@@ -166,7 +286,7 @@ func (b *Bot) cmdMe(cldbid, nick string) string {
 	return sb.String()[1:]
 }
 
-func (b *Bot) cmdAdd(args []string, nick string) string {
+func (b *Bot) cmdAdd(args []string, cldbid string) string {
 	joined := strings.Join(args, " ")
 	parts := strings.Split(joined, "|")
 	if len(parts) < 3 {
@@ -185,7 +305,7 @@ func (b *Bot) cmdAdd(args []string, nick string) string {
 		Title:       strings.TrimSpace(parts[0]),
 		StartTS:     start.Unix(),
 		DurationMin: dur,
-		CreatedBy:   nick,
+		CreatedBy:   cldbid, // Ersteller-Check (Web) laeuft ueber cldbid
 		CreatedTS:   time.Now().Unix(),
 		RemindMin:   b.cfg.Remind.DefaultMin,
 	}
@@ -202,7 +322,8 @@ func (b *Bot) cmdAdd(args []string, nick string) string {
 	return i18n.T(b.lang, "added", id, e.Title)
 }
 
-func (b *Bot) cmdCancel(args []string) string {
+func (b *Bot) cmdCancel(args []string, cldbid string,
+	sgs []string) string {
 	id, ok := atoiArg(args, 0)
 	if !ok {
 		return i18n.T(b.lang, "usage_cancel")
@@ -210,6 +331,10 @@ func (b *Bot) cmdCancel(args []string) string {
 	e, err := b.st.GetEvent(id)
 	if err != nil {
 		return i18n.T(b.lang, "event_not_found", id)
+	}
+	// nur Admin oder Ersteller
+	if !b.cfg.IsAdmin(cldbid, sgs) && e.CreatedBy != cldbid {
+		return i18n.T(b.lang, "admin_only")
 	}
 	e.State = "cancelled"
 	if err := b.st.UpdateEvent(e); err != nil {

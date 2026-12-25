@@ -65,11 +65,14 @@ func (r *Reminder) Stop() { close(r.stop) }
 func (r *Reminder) tick() {
 	now := time.Now().Unix()
 
-	// 1) Erinnerungen an yes/maybe-Teilnehmer
+	// 1) Erinnerungen an yes/maybe-Teilnehmer — nur markieren wenn
+	// wirklich jemand erreicht wurde (sonst bleibt's pending und ein
+	// spaeteres RSVP kriegt die Erinnerung noch).
 	if evs, err := r.st.PendingReminders(now); err == nil {
 		for _, e := range evs {
-			r.sendReminders(&e)
-			r.st.MarkReminded(e.ID)
+			if r.sendReminders(&e) {
+				r.st.MarkReminded(e.ID)
+			}
 		}
 	}
 
@@ -101,32 +104,36 @@ func (r *Reminder) tick() {
 
 // sendReminders benachrichtigt alle yes/maybe-Teilnehmer per PM
 // (cldbid → online-clid via clientlist; wer offline ist, kriegt
-// eine Offline-Message via messagesend).
-func (r *Reminder) sendReminders(e *store.Event) {
+// eine Offline-Message via messagesend). true = mind. 1 Empfaenger.
+func (r *Reminder) sendReminders(e *store.Event) bool {
 	rsvps, err := r.st.ListRSVPs(e.ID)
 	if err != nil {
-		return
+		return false
 	}
 	text := i18n.T(r.lang, "reminder", e.ID, e.Title, e.RemindMin,
 		time.Unix(e.StartTS, 0).Format("15:04"))
 	online := r.onlineClids()
+	sent := false
 	for _, rv := range rsvps {
 		if rv.State == "no" {
 			continue
 		}
 		if clid, ok := online[rv.Cldbid]; ok {
-			r.q.Exec((&query.Command{Name: "sendtextmessage"}).
+			res := r.q.Exec((&query.Command{Name: "sendtextmessage"}).
 				P("targetmode", "1").
 				P("target", clid).
 				P("msg", text))
+			sent = sent || res.OK
 		} else {
 			// Offline: messagesend (TS-Offline-Messages)
-			r.q.Exec((&query.Command{Name: "messagesend"}).
+			res := r.q.Exec((&query.Command{Name: "messagesend"}).
 				P("cluid", rv.Cldbid).
 				P("subject", fmt.Sprintf("RaidCal: %s", e.Title)).
 				P("message", text))
+			sent = sent || res.OK
 		}
 	}
+	return sent
 }
 
 // onlineClids mappt cldbid → clid der online Clients.

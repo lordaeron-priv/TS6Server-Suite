@@ -32,8 +32,10 @@ type Config struct {
 	Calendar struct {
 		ChannelName string `yaml:"channel_name"` // Anzeige-Channel, "" = keiner
 		ChannelDesc string `yaml:"channel_desc"` // Topic-Zeile
-		// Admin-Rechte: Liste von cldbids ODER Servergruppen-IDs (mit "sg:"-Prefix)
+		// Admin-Rechte (Vollzugriff): cldbids ODER Servergruppen ("sg:N")
 		Admins []string `yaml:"admins"`
+		// Planer-Rechte (Events anlegen/eigene verwalten): selbes Format
+		Planners []string `yaml:"planners"`
 	} `yaml:"calendar"`
 
 	Web struct {
@@ -103,16 +105,14 @@ func Load(path string) (*Config, error) {
 	return &c, nil
 }
 
-// IsAdmin prueft ob eine cldbid Admin-Rechte hat (direkte Nennung
-// oder Mitglied einer erlaubten Servergruppe — Gruppenauflösung
-// geschieht ueber die uebergebenen sgs der Client-DB).
-func (c *Config) IsAdmin(cldbid string, clientSgs []string) bool {
-	for _, a := range c.Calendar.Admins {
+// inList: cldbid direkt genannt oder Mitglied in einer "sg:N"-Gruppe.
+func inList(list []string, cldbid string, sgs []string) bool {
+	for _, a := range list {
 		if a == cldbid {
 			return true
 		}
 		if strings.HasPrefix(a, "sg:") {
-			for _, s := range clientSgs {
+			for _, s := range sgs {
 				if s == strings.TrimPrefix(a, "sg:") {
 					return true
 				}
@@ -120,4 +120,16 @@ func (c *Config) IsAdmin(cldbid string, clientSgs []string) bool {
 		}
 	}
 	return false
+}
+
+// IsAdmin = Vollzugriff (Hoster).
+func (c *Config) IsAdmin(cldbid string, clientSgs []string) bool {
+	return inList(c.Calendar.Admins, cldbid, clientSgs)
+}
+
+// IsPlanner = darf Events anlegen + eigene verwalten
+// (Admins implizit eingeschlossen).
+func (c *Config) IsPlanner(cldbid string, clientSgs []string) bool {
+	return c.IsAdmin(cldbid, clientSgs) ||
+		inList(c.Calendar.Planners, cldbid, clientSgs)
 }

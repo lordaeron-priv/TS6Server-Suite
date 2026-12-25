@@ -119,7 +119,7 @@ func (s *Store) ListEvents(fromTS int64, includeCancelled bool) ([]Event, error)
 func (s *Store) PendingReminders(nowTS int64) ([]Event, error) {
 	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
 		WHERE state='open' AND reminded=0
-		  AND start_ts - remind_min*60 <= ?`, nowTS)
+		  AND start_ts - remind_min*60 <= ? AND start_ts > ?`, nowTS, nowTS)
 	if err != nil {
 		return nil, err
 	}

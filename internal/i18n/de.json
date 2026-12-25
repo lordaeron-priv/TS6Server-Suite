@@ -22,6 +22,7 @@
   "web_link": "Kalender: %s",
   "ui.theme": "Theme",
   "ui.lang": "Sprache",
+  "ui.brand": "RaidKalender",
   "ui.std": "Standard",
   "ui.cal": "← Kalender",
   "ui.login": "Login",

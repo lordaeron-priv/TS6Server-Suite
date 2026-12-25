@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} — RaidKalender</title>
+<title>{{.Title}} — {{.Tr "ui.brand"}}</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}>
-  <h1>{{if .Logo}}<img class="logo" src="{{.Logo}}" alt="">{{else}}📅 {{end}}RaidKalender</h1>
+  <h1>{{if .Logo}}<img class="logo" src="{{.Logo}}" alt="">{{else}}📅 {{end}}{{.Tr "ui.brand"}}</h1>
   <nav>
     {{if .LoggedIn}}
       <span class="nick">{{.Nick}}</span>

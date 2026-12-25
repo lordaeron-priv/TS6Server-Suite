@@ -94,12 +94,16 @@ box-shadow:inset 0 2px 0 rgba(255,235,160,.55),inset 0 -3px 5px rgba(0,0,0,.6),
 inset 0 0 0 1px rgba(255,210,110,.25),0 0 10px rgba(255,209,0,.25)}
 .btn:active{transform:translateY(1px);filter:brightness(.92);
 box-shadow:inset 0 2px 4px rgba(0,0,0,.6)}
-.btn.dim{background:linear-gradient(#5a4525,#3f3018)}
-.btn.yes{background:linear-gradient(#5f9434,#3f6a1c 45%,#2a4a0e);
+.btn.dim{background:linear-gradient(rgba(90,69,37,.92),rgba(63,48,24,.95)),
+url("/static/texture-panel.jpg") center/cover}
+.btn.yes{background:linear-gradient(rgba(95,148,52,.92),rgba(63,106,28,.94) 45%,rgba(42,74,14,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#0e1c05}
-.btn.maybe{background:linear-gradient(#a8861f,#7d6112 45%,#55420a);
+.btn.maybe{background:linear-gradient(rgba(168,134,31,.92),rgba(125,97,18,.94) 45%,rgba(85,66,10,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#241a04}
-.btn.no,.btn.danger{background:linear-gradient(#a03d2c,#7d2a1c 45%,#541a10);
+.btn.no,.btn.danger{background:linear-gradient(rgba(160,61,44,.92),rgba(125,42,28,.94) 45%,rgba(84,26,16,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#1f0a05}
 .btn.danger{margin-top:8px}
 .btn.mini{padding:4px 10px;font-size:11px}
@@ -192,7 +196,8 @@ body.horde{--bg:#0f0808;--panel:#1c1210;--panel2:#261814;
 --edge:#5f2c22;--edge2:#381c14}
 body.horde header{background:url("/static/stone.svg"),
 linear-gradient(#4a1812,#2a0f0c 55%,#180a08)}
-body.horde .btn{background:linear-gradient(#7a2015,#551410 48%,#380d09);
+body.horde .btn{background:linear-gradient(rgba(122,32,21,.92),rgba(85,20,16,.94) 48%,rgba(56,13,9,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#1c0604;color:#ffd9c8}
 
 /* ALLIANCE — Stahlblau + Löwen-Gold */
@@ -202,7 +207,8 @@ body.alliance{--bg:#0a0e14;--panel:#121a26;--panel2:#17212f;
 --edge:#2c4460;--edge2:#1c2a3c}
 body.alliance header{background:url("/static/stone.svg"),
 linear-gradient(#22344e,#14202f 55%,#0c141f)}
-body.alliance .btn{background:linear-gradient(#3a5a80,#26405c 48%,#182a3e);
+body.alliance .btn{background:linear-gradient(rgba(58,90,128,.92),rgba(38,64,92,.94) 48%,rgba(24,42,62,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#081420;color:#ddeaff}
 
 /* FEL (TBC) — Teufelsgruen, toxisch; echtes pbWoW3-TBC-Artwork
@@ -228,5 +234,6 @@ body.wotlk{--bg:#0a0e12;--panel:#101820;--panel2:#141e28;
 --edge:#28404f;--edge2:#182630}
 body.wotlk header{background:url("/static/stone.svg"),
 linear-gradient(#28455c,#162632 55%,#0e1a22)}
-body.wotlk .btn{background:linear-gradient(#3a6a8a,#285066 48%,#1a3646);
+body.wotlk .btn{background:linear-gradient(rgba(58,106,138,.92),rgba(40,80,102,.94) 48%,rgba(26,54,70,.96)),
+url("/static/texture-panel.jpg") center/cover;
 border-color:#0a1c26;color:#e5f5ff}

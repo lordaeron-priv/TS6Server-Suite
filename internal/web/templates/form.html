@@ -9,29 +9,23 @@
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.new.title"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
-{{if .Templates}}
-<div class="tplbar"><b>{{.Tr "ui.f.tpl"}}</b>
-{{range .Templates}}
-  <button class="btn dim" type="button"
-    onclick="applyTpl(this)" data-name="{{.Name}}" data-type="{{.Type}}"
-    data-icon="{{.Icon}}"
-    data-dur="{{.DurationMin}}" data-max="{{.MaxAttendees}}"
-    data-tc="{{.TempChannel}}" data-desc="{{.Description}}">{{iconImg .Icon}} {{.Name}}</button>
-{{end}}
-</div>
+{{if .TplGroups}}
+<div class="tplbar"><b>{{.Tr "ui.f.inst"}}</b>
+<select id="tplsel" onchange="applyTpl(this)">
+  <option value="">{{.Tr "ui.f.instdef"}}</option>
+  {{range .TplGroups}}<optgroup label="{{$.Tr (printf "type.%s" .Type)}}">
+  {{range .Items}}<option data-name="{{.Name}}" data-type="{{.Type}}"
+    data-icon="{{.Icon}}" data-dur="{{.DurationMin}}" data-max="{{.MaxAttendees}}"
+    data-tc="{{.TempChannel}}" data-desc="{{.Description}}">{{.Name}}</option>{{end}}
+  </optgroup>{{end}}
+</select></div>
 {{end}}
 <form method="post" action="/new" class="editform" id="newform">
   <label>{{.Tr "ui.f.title"}} <input name="title" required autofocus></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
-  <label>{{.Tr "ui.f.icon"}} <span class="icpick">
-    <select name="icon" id="icfield" onchange="previewIcon(this)">
-      <option value="">{{.Tr "ui.std"}}</option>
-      {{range .Icons}}<option value="{{.}}">{{.}}</option>{{end}}
-    </select>
-    <img class="ic" id="icprev" style="visibility:hidden" alt="">
-  </span></label>
+  <input type="hidden" name="icon">
   <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" required></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
@@ -44,22 +38,17 @@
 </form>
 </main>
 <script>
-function applyTpl(b){
+function applyTpl(sel){
+  const o = sel.options[sel.selectedIndex];
+  if(!o || !o.dataset.name) return;
   const f = document.getElementById('newform');
-  f.title.value = b.dataset.name;
-  f.type.value = b.dataset.type;
-  f.icon.value = b.dataset.icon;
-  previewIcon(f.icon);
-  f.duration.value = b.dataset.dur;
-  f.max_attendees.value = b.dataset.max;
-  f.temp_channel.checked = b.dataset.tc === 'true';
-  f.description.value = b.dataset.desc;
-}
-function previewIcon(sel){
-  const img = document.getElementById('icprev');
-  if(sel.value){ img.src='/static/icons/'+sel.value+'.jpg';
-    img.style.visibility='visible'; }
-  else img.style.visibility='hidden';
+  f.title.value = o.dataset.name;
+  f.type.value = o.dataset.type;
+  f.icon.value = o.dataset.icon;
+  f.duration.value = o.dataset.dur;
+  f.max_attendees.value = o.dataset.max;
+  f.temp_channel.checked = o.dataset.tc === 'true';
+  f.description.value = o.dataset.desc;
 }
 </script>
 <footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>

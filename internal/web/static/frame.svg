@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- WoW-artiger Panelrahmen fuer border-image (9-slice, slice=32).
+       Ecken: verzierte Gold-Konsolen; Kanten: bevel-Linie; Mitte transparent. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f7434"/>
+      <stop offset=".5" stop-color="#c9a84c"/>
+      <stop offset="1" stop-color="#57462a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Kanten (nur Aussenlinien, Mitte bleibt leer) -->
+  <rect x="32" y="2" width="32" height="3" fill="url(#g)"/>
+  <rect x="32" y="91" width="32" height="3" fill="url(#g)"/>
+  <rect x="2" y="32" width="3" height="32" fill="url(#g)"/>
+  <rect x="91" y="32" width="3" height="32" fill="url(#g)"/>
+  <rect x="32" y="6" width="32" height="1" fill="#2a1f10" opacity=".8"/>
+  <rect x="32" y="89" width="32" height="1" fill="#2a1f10" opacity=".8"/>
+  <rect x="6" y="32" width="1" height="32" fill="#2a1f10" opacity=".8"/>
+  <rect x="89" y="32" width="1" height="32" fill="#2a1f10" opacity=".8"/>
+
+  <!-- Eck-Ornamente: verschlungene Konsole + Niete -->
+  <g id="corner">
+    <path d="M2 30 Q2 4 30 2 L30 8 Q10 10 9 30 Z" fill="url(#g)"/>
+    <path d="M2 30 Q2 4 30 2 L28 4 Q6 7 4 28 Z" fill="#e8c56a" opacity=".9"/>
+    <circle cx="12" cy="12" r="5" fill="#3a2d16"/>
+    <circle cx="12" cy="11" r="4" fill="url(#g)"/>
+    <circle cx="11" cy="10" r="1.4" fill="#ffe9a8"/>
+    <path d="M18 26 q8 -2 6 -8" stroke="#c9a84c" fill="none" stroke-width="1.6"/>
+    <path d="M26 18 q-2 8 -8 6" stroke="#c9a84c" fill="none" stroke-width="1.6"/>
+  </g>
+  <use href="#corner" transform="rotate(90 48 48)"/>
+  <use href="#corner" transform="rotate(180 48 48)"/>
+  <use href="#corner" transform="rotate(270 48 48)"/>
+</svg>

@@ -10,12 +10,15 @@
 --acc:#ffd100;--danger:#c74430;--yes:#7fb954;--maybe:#e7c416;
 --no:#d05a45;--standby:#ff9430;
 --frame-shadow:0 0 0 1px #000, inset 0 0 0 1px var(--edge),
-  inset 0 1px 0 rgba(255,220,120,.08), 0 4px 14px rgba(0,0,0,.55)}
+  inset 0 1px 0 rgba(255,220,120,.08), 0 4px 14px rgba(0,0,0,.55);
+--panel-frame:url("/static/frame.svg") 32 fill / 14px / 0 stretch;
+--drop:0 4px 14px rgba(0,0,0,.55)}
 *{box-sizing:border-box}
 html{scrollbar-color:#4a3c22 #0d0b08}
 body{margin:0;
 font:14px/1.5 "Book Antiqua","Palatino Linotype",Palatino,Georgia,serif;
 background:
+ url("/static/stone.svg") repeat,
  radial-gradient(1200px 500px at 50% -140px,#241c10 0%,transparent 60%),
  radial-gradient(900px 420px at 50% 115%,#1c1409 0%,transparent 55%),
  var(--bg);
@@ -24,9 +27,10 @@ color:var(--fg)}
 /* ---------- Kopf / Fuss ---------- */
 header{display:flex;align-items:center;justify-content:space-between;
 padding:12px 22px;
-background:linear-gradient(#3a2d18,#221a0e 55%,#181209);
-border-bottom:1px solid #000;
-box-shadow:inset 0 1px 0 rgba(255,215,120,.18),0 2px 8px rgba(0,0,0,.6)}
+background:url("/static/stone.svg"),linear-gradient(#3a2d18,#221a0e 55%,#181209);
+border-bottom:2px solid var(--golddark);
+box-shadow:inset 0 1px 0 rgba(255,215,120,.18),inset 0 -1px 0 #000,
+0 2px 8px rgba(0,0,0,.6)}
 header h1 a{color:var(--gold);text-decoration:none}
 header nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 h1{font:700 22px/1.2 "Palatino Linotype","Book Antiqua",Palatino,serif;
@@ -54,9 +58,9 @@ border-radius:3px;color:var(--golddim)}
 
 /* ---------- Tabellen ---------- */
 table{width:100%;border-collapse:separate;border-spacing:0;
-background:linear-gradient(#221c12,#1a1611);
-border:1px solid #000;box-shadow:var(--frame-shadow);border-radius:5px;
-overflow:hidden}
+background:linear-gradient(#221c12,#1a1611),url("/static/stone.svg");
+border:14px solid transparent;border-image:var(--panel-frame);
+box-shadow:var(--drop)}
 td,th{padding:8px 12px;text-align:left;
 border-bottom:1px solid var(--edge2)}
 tr:last-child td{border-bottom:0}
@@ -93,8 +97,10 @@ border-color:#1f0a05}
 
 /* ---------- Formulare ---------- */
 .editform{display:grid;gap:12px;max-width:560px;margin-top:12px;
-background:linear-gradient(#1f1a12,#171208);padding:18px;
-border-radius:5px;box-shadow:var(--frame-shadow)}
+background:linear-gradient(#1f1a12,#171208),url("/static/stone.svg");
+padding:18px;
+border:14px solid transparent;border-image:var(--panel-frame);
+box-shadow:var(--drop)}
 .editform label{display:grid;gap:4px;color:var(--dim);
 font:600 12px/1.3 "Palatino Linotype",Palatino,serif;
 text-transform:uppercase;letter-spacing:.6px}
@@ -115,9 +121,10 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 .hint{color:var(--faint);font-size:12px}
 
 /* ---------- RSVP-Box ---------- */
-.rsvpbox{background:linear-gradient(#241e14,#1a1510);
-border:1px solid #000;border-radius:6px;padding:14px 16px;margin:16px 0;
-box-shadow:var(--frame-shadow)}
+.rsvpbox{background:linear-gradient(#241e14,#1a1510),url("/static/stone.svg");
+padding:14px 16px;margin:16px 0;
+border:14px solid transparent;border-image:var(--panel-frame);
+box-shadow:var(--drop)}
 .rsvpbox>b{color:var(--golddim)}
 .rsvpbtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
 margin-top:8px}
@@ -153,9 +160,10 @@ color:var(--faint)}
 .dlink:hover{color:var(--gold)}
 
 /* ---------- Vorlagen-Leiste ---------- */
-.tplbar{background:linear-gradient(#241e14,#1a1510);
-border:1px solid #000;border-radius:6px;padding:10px 14px;
-margin-bottom:14px;display:flex;gap:8px;align-items:center;
-flex-wrap:wrap;box-shadow:var(--frame-shadow)}
+.tplbar{background:linear-gradient(#241e14,#1a1510),url("/static/stone.svg");
+padding:10px 14px;margin-bottom:14px;display:flex;gap:8px;
+align-items:center;flex-wrap:wrap;
+border:14px solid transparent;border-image:var(--panel-frame);
+box-shadow:var(--drop)}
 .tplbar b{color:var(--golddim);font-size:13px;
 text-transform:uppercase;letter-spacing:.5px}

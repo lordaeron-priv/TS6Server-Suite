@@ -54,6 +54,6 @@
 </main>
 <footer>ts6-calbot · TS-Channel: <code>!events</code> ·
   <code>!ja</code> <code>!nein</code> <code>!vll</code> ·
-  <code>!kalender</code> für Web-Login</footer>
+  <code>!kalender</code> für Web-Login<br>Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
 </body>
 </html>

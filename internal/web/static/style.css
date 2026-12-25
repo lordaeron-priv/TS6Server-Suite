@@ -56,6 +56,9 @@ h3.no{color:var(--no)}
 main{max-width:1000px;margin:24px auto;padding:0 18px}
 footer{color:var(--faint);font-size:12px;text-align:center;
 padding:22px 12px;border-top:1px solid var(--edge2);margin-top:36px}
+footer.themes{max-width:1000px;margin:36px auto 0}
+footer.themes b{color:var(--gold);font-weight:700}
+footer.themes a{text-transform:capitalize}
 a{color:#e8c56a;text-decoration:none}
 a:hover{color:var(--gold);text-shadow:0 0 8px rgba(255,209,0,.4)}
 code{background:#0f0c08;border:1px solid var(--edge2);padding:1px 5px;

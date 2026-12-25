@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -53,6 +54,11 @@ type Config struct {
 		Banner string `yaml:"banner"`
 		// Optionales Logo neben dem Titel ("/static/logo.png")
 		Logo string `yaml:"logo"`
+
+		// intern: aus themeAssets-Defaults uebernommen (Cookie-Themes
+		// duerfen sie tauschen; explizit gesetzte bleiben)
+		bannerDefault bool `yaml:"-"`
+		logoDefault   bool `yaml:"-"`
 	} `yaml:"web"`
 
 	Remind struct {
@@ -75,6 +81,40 @@ var themeAssets = map[string][2]string{
 	"pandaria": {"/static/bg-pandaria.jpg", "/static/logo-pandaria.png"},
 	"diablo":   {"/static/bg-diablo.jpg", "/static/logo-diablo.png"},
 	"xmas":     {"/static/bg-xmas.jpg", "/static/logo-xmas.png"},
+}
+
+// ThemeNames = alle bekannten Themes (fuer den UI-Umschalter).
+func ThemeNames() []string {
+	out := make([]string, 0, len(themeAssets))
+	for k := range themeAssets {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ValidTheme = Theme mit eigenem Artwork vorhanden.
+func ValidTheme(name string) bool {
+	_, ok := themeAssets[name]
+	return ok
+}
+
+// ThemeLook = {Banner, Logo} fuer ein Theme — explizit in config.yaml
+// gesetzte Werte schlagen die Theme-Defaults; sonst Theme-Default.
+func (c *Config) ThemeLook(theme string) (banner, logo string) {
+	if theme == c.Web.Theme {
+		return c.Web.Banner, c.Web.Logo
+	}
+	if a, ok := themeAssets[theme]; ok {
+		banner, logo = a[0], a[1]
+	}
+	if !c.Web.bannerDefault {
+		banner = c.Web.Banner
+	}
+	if !c.Web.logoDefault {
+		logo = c.Web.Logo
+	}
+	return banner, logo
 }
 
 // Load liest + validiert eine config.yaml.
@@ -124,11 +164,14 @@ func Load(path string) (*Config, error) {
 	if c.Web.Banner == "" {
 		if a, ok := themeAssets[c.Web.Theme]; ok {
 			c.Web.Banner = a[0]
+			c.Web.bannerDefault = true
 			if c.Web.Logo == "" {
 				c.Web.Logo = a[1]
+				c.Web.logoDefault = true
 			}
 		} else {
 			c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
+			c.Web.bannerDefault = true
 		}
 	}
 	if c.Web.Banner == "none" {

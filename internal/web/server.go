@@ -138,11 +138,35 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /bans", s.gated(s.bans))
 	mux.HandleFunc("POST /bans", s.gated(s.banSave))
 	mux.HandleFunc("POST /bans/{cldbid}/{event}/delete", s.gated(s.banDel))
+	mux.HandleFunc("GET /theme", s.setTheme)
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
 	s.log.Info("web-ui", "listen", s.cfg.Web.Listen)
 	return http.ListenAndServe(s.cfg.Web.Listen, mux)
+}
+
+// setTheme = pro-User-Theme-Wahl (?t=fel → Cookie rc_theme, 1 Jahr).
+// t=default loescht den Cookie (zurueck zum config-Theme).
+func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) {
+	t := r.URL.Query().Get("t")
+	c := &http.Cookie{Name: "rc_theme", Path: "/", SameSite: http.SameSiteLaxMode}
+	switch {
+	case t == "default":
+		c.MaxAge = -1 // loeschen
+	case config.ValidTheme(t):
+		c.Value, c.MaxAge = t, 365*24*3600
+	default:
+		// ungueltig → nichts setzen
+	}
+	if t == "default" || c.Value != "" {
+		http.SetCookie(w, c)
+	}
+	back := r.Referer()
+	if back == "" {
+		back = "/"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // ---------- Sessions ----------
@@ -362,6 +386,8 @@ type vm struct {
 	Theme     string
 	Banner    string
 	Logo      string
+	Themes    []string
+	ThemeSelf bool // Theme kommt aus dem rc_theme-Cookie (nicht config)
 	Types     []string
 	Roles     []string
 	Templates []store.Template
@@ -370,11 +396,18 @@ type vm struct {
 func (s *Server) baseVM(r *http.Request) vm {
 	se, ok := s.getSession(r)
 	tpls, _ := s.st.ListTemplates()
+	// Theme: rc_theme-Cookie (Spieler-Wahl) schlaegt config-Default
+	theme, self := s.cfg.Web.Theme, false
+	if c, err := r.Cookie("rc_theme"); err == nil &&
+		config.ValidTheme(c.Value) {
+		theme, self = c.Value, c.Value != s.cfg.Web.Theme
+	}
+	banner, logo := s.cfg.ThemeLook(theme)
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
 		ThemeCSS: s.cfg.Web.ThemeCSS,
-		Theme: s.cfg.Web.Theme, Banner: s.cfg.Web.Banner,
-		Logo: s.cfg.Web.Logo,
+		Theme: theme, Banner: banner, Logo: logo,
+		Themes: config.ThemeNames(), ThemeSelf: self,
 		Types: EventTypes, Roles: Roles,
 		Templates: tpls}
 }

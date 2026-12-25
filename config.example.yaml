@@ -1,0 +1,37 @@
+# raidcal — Konfiguration
+# Kopieren nach config.yaml und anpassen. config.yaml ist gitignored
+# (enthaelt Secrets!).
+
+query:
+  host: "your-ts6-server.example.com"
+  port: 10022                    # SSH-ServerQuery
+  user: "serveradmin"
+  password: "CHANGE-ME"
+  sid: 1                         # virtueller Server
+  # Host-Key-Pinning (SHA256). Leer = Fingerprint wird beim ersten
+  # Connect geloggt → hier eintragen (TOFU).
+  hostkey_sha256: ""
+  throttle_ms: 120               # Mindestabstand Kommandos (Anti-Flood)
+
+bot:
+  name: "RaidCal"                # sichtbarer Name des Query-Clients
+  lang: "de"                     # de|en — Kataloge erweiterbar
+
+calendar:
+  channel_name: "📅 Kalender"    # Anzeige-Channel ("" = aus)
+  channel_desc: "Kommende Events — RSVP per PM an den Bot oder im Web:"
+  # Admin-Rechte: cldbids direkt ODER Servergruppen mit "sg:"-Prefix
+  admins:
+    # - "sg:6"                   # z.B. Server-Admin-Gruppe
+    # - "42"                     # oder einzelne cldbid
+
+web:
+  listen: ":8090"                # "" = Web-UI aus
+  admin_token: "CHANGE-ME"       # Login-Token fuer Bearbeitung
+  public_url: ""                 # externe URL (Banner-/Topic-Link), z.B. "https://cal.example.com"
+
+remind:
+  default_min: 15                # Standard-Erinnerung vor Start
+  tick_sec: 30                   # Scheduler-Intervall
+
+db_path: "raidcal.db"            # SQLite-Datei

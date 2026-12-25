@@ -1,0 +1,123 @@
+// Package config laedt und validiert die Service-Konfiguration.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config = komplette Service-Konfiguration (config.yaml).
+type Config struct {
+	Query struct {
+		Host     string `yaml:"host"`
+		Port     int    `yaml:"port"`     // SSH-Query (10022)
+		User     string `yaml:"user"`     // z.B. serveradmin
+		Password string `yaml:"password"` // Query-Passwort
+		Sid      int    `yaml:"sid"`      // virtueller Server
+		// SHA256-Fingerprint des Host-Keys ("SHA256:...") — leer = einmalig
+		// annehmen und im Log ausgeben (TOFU: danach pinnen!)
+		HostKeySHA256 string `yaml:"hostkey_sha256"`
+		// Mindestabstand zwischen Query-Kommandos (Anti-Flood), ms
+		ThrottleMs int `yaml:"throttle_ms"`
+	} `yaml:"query"`
+
+	Bot struct {
+		Name string `yaml:"name"` // sichtbarer Name des Query-Clients
+		Lang string `yaml:"lang"` // Default-Sprache de/en
+	} `yaml:"bot"`
+
+	Calendar struct {
+		ChannelName string `yaml:"channel_name"` // Anzeige-Channel, "" = keiner
+		ChannelDesc string `yaml:"channel_desc"` // Topic-Zeile
+		// Admin-Rechte: Liste von cldbids ODER Servergruppen-IDs (mit "sg:"-Prefix)
+		Admins []string `yaml:"admins"`
+	} `yaml:"calendar"`
+
+	Web struct {
+		Listen     string `yaml:"listen"`      // z.B. ":8090"
+		AdminToken string `yaml:"admin_token"` // Login-Token fuer Admin-Funktionen
+		PublicURL  string `yaml:"public_url"`  // externe URL fuer Banner-Links
+	} `yaml:"web"`
+
+	Remind struct {
+		DefaultMin int `yaml:"default_min"` // Erinnerung vor Start (Minuten)
+		TickSec    int `yaml:"tick_sec"`    // Check-Intervall
+	} `yaml:"remind"`
+
+	DBPath string `yaml:"db_path"` // SQLite-Datei
+}
+
+// Load liest + validiert eine config.yaml.
+func Load(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var c Config
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("config.yaml: %w", err)
+	}
+	// Defaults
+	if c.Query.Port == 0 {
+		c.Query.Port = 10022
+	}
+	if c.Query.ThrottleMs <= 0 {
+		c.Query.ThrottleMs = 120 // konservativ vs. Anti-Flood
+	}
+	if c.Bot.Name == "" {
+		c.Bot.Name = "RaidCal"
+	}
+	if c.Bot.Lang == "" {
+		c.Bot.Lang = "de"
+	}
+	if c.Remind.DefaultMin <= 0 {
+		c.Remind.DefaultMin = 15
+	}
+	if c.Remind.TickSec <= 0 {
+		c.Remind.TickSec = 30
+	}
+	if c.DBPath == "" {
+		c.DBPath = "raidcal.db"
+	}
+	// Pflichtfelder
+	var miss []string
+	if c.Query.Host == "" {
+		miss = append(miss, "query.host")
+	}
+	if c.Query.User == "" {
+		miss = append(miss, "query.user")
+	}
+	if c.Query.Password == "" {
+		miss = append(miss, "query.password")
+	}
+	if c.Query.Sid == 0 {
+		miss = append(miss, "query.sid")
+	}
+	if len(miss) > 0 {
+		return nil, fmt.Errorf("config.yaml: Pflichtfelder fehlen: %s",
+			strings.Join(miss, ", "))
+	}
+	return &c, nil
+}
+
+// IsAdmin prueft ob eine cldbid Admin-Rechte hat (direkte Nennung
+// oder Mitglied einer erlaubten Servergruppe — Gruppenauflösung
+// geschieht ueber die uebergebenen sgs der Client-DB).
+func (c *Config) IsAdmin(cldbid string, clientSgs []string) bool {
+	for _, a := range c.Calendar.Admins {
+		if a == cldbid {
+			return true
+		}
+		if strings.HasPrefix(a, "sg:") {
+			for _, s := range clientSgs {
+				if s == strings.TrimPrefix(a, "sg:") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

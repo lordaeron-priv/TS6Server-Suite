@@ -1,0 +1,16 @@
+{
+  "help": "Commands: !events | !event <id> | !rsvp <id> yes|no|maybe [note] | !me | !help",
+  "no_events": "No upcoming events.",
+  "events_header": "Upcoming events:",
+  "event_line": "#%d — %s (%s, %d min) — yes: %d",
+  "rsvp_saved": "RSVP saved: #%d → %s",
+  "rsvp_bad_state": "Invalid state — yes|no|maybe",
+  "event_not_found": "Event #%d not found.",
+  "admin_only": "Admins only.",
+  "usage_add": "Syntax: !add <title>|<YYYY-MM-DD HH:MM>|<minutes>[|<description>]",
+  "added": "Event #%d created: %s",
+  "cancelled": "Event #%d cancelled.",
+  "usage_cancel": "Syntax: !cancel <id>",
+  "reminder": "⏰ Reminder: #%d %s starts in %d min (%s)",
+  "web_link": "Calendar: %s"
+}

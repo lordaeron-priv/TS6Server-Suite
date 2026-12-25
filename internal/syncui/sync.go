@@ -1,0 +1,159 @@
+// Package syncui spiegelt den Kalenderstand in die sichtbaren
+// TS6-Flaechen: Anzeige-Channel (Beschreibung mit BB-Markup),
+// Host-Banner-URL, Temp-Channels zum Termin.
+package syncui
+
+import (
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/lordaeron-priv/ts6-calbot/internal/config"
+	"github.com/lordaeron-priv/ts6-calbot/internal/query"
+	"github.com/lordaeron-priv/ts6-calbot/internal/store"
+)
+
+// Execer = minimale Query-Fassade (session.Session erfuellt sie).
+type Execer interface{ Exec(*query.Command) query.Result }
+
+// Sync haelt den Kalender-Channel + Temp-Raeume aktuell.
+type Sync struct {
+	cfg *config.Config
+	st  *store.Store
+	q   Execer
+	log *slog.Logger
+}
+
+func New(cfg *config.Config, st *store.Store, q Execer,
+	log *slog.Logger) *Sync {
+	return &Sync{cfg: cfg, st: st, q: q, log: log}
+}
+
+// RenderChannel schreibt die Eventliste in die Beschreibung des
+// Kalender-Channels (BB-Markup wird vom Client gerendert).
+func (s *Sync) RenderChannel() {
+	name := s.cfg.Calendar.ChannelName
+	if name == "" {
+		return
+	}
+	cid := s.findChannelCid(name)
+	if cid == 0 {
+		// Channel einmalig anlegen (permanent, top-level)
+		r := s.q.Exec((&query.Command{Name: "channelcreate"}).
+			P("channel_name", name).
+			P("channel_flag_permanent", "1"))
+		if !r.OK {
+			s.log.Warn("channelcreate fehlgeschlagen", "err", r.Message)
+			return
+		}
+		cid = s.findChannelCid(name)
+		if cid == 0 {
+			return
+		}
+		s.log.Info("Kalender-Channel angelegt", "cid", cid)
+	}
+	desc := s.buildDescription()
+	// Beschreibung nur setzen wenn geaendert (Query-Verschleiss sparen)
+	r := s.q.Exec((&query.Command{Name: "channeledit"}).
+		P("cid", fmt.Sprint(cid)).
+		P("channel_description", desc))
+	if !r.OK {
+		s.log.Warn("channeledit fehlgeschlagen", "err", r.Message)
+	}
+	// Topic = kompakte naechste-Zeile
+	topic := s.nextLine()
+	s.q.Exec((&query.Command{Name: "channeledit"}).
+		P("cid", fmt.Sprint(cid)).
+		P("channel_topic", topic))
+}
+
+// findChannelCid sucht die cid per Namen (exakter Match).
+func (s *Sync) findChannelCid(name string) int64 {
+	r := s.q.Exec(&query.Command{Name: "channellist"})
+	if !r.OK {
+		return 0
+	}
+	for _, row := range r.Rows {
+		if row["channel_name"] == name {
+			var id int64
+			fmt.Sscan(row["cid"], &id)
+			return id
+		}
+	}
+	return 0
+}
+
+// buildDescription rendert die BB-formatierte Eventliste.
+func (s *Sync) buildDescription() string {
+	evs, err := s.st.ListEvents(time.Now().Unix(), false)
+	var sb strings.Builder
+	sb.WriteString("[b]" + s.cfg.Calendar.ChannelDesc + "[/b]\n")
+	if s.cfg.Web.PublicURL != "" {
+		sb.WriteString("[url=" + s.cfg.Web.PublicURL + "]" +
+			s.cfg.Web.PublicURL + "[/url]\n\n")
+	}
+	if err != nil || len(evs) == 0 {
+		sb.WriteString("[i]Keine kommenden Events.[/i]")
+		return sb.String()
+	}
+	sb.WriteString("[table]\n")
+	for _, e := range evs {
+		rsvps, _ := s.st.ListRSVPs(e.ID)
+		var yes, maybe int
+		for _, r := range rsvps {
+			switch r.State {
+			case "yes":
+				yes++
+			case "maybe":
+				maybe++
+			}
+		}
+		sb.WriteString(fmt.Sprintf("[tr][td]#%d[/td][td]%s[/td]"+
+			"[td]%s[/td][td]%d min[/td][td]✅%d ❔%d[/td][/tr]\n",
+			e.ID, bbEscape(e.Title),
+			time.Unix(e.StartTS, 0).Format("02.01. 15:04"),
+			e.DurationMin, yes, maybe))
+	}
+	sb.WriteString("[/table]")
+	return sb.String()
+}
+
+// nextLine = kompakte Topic-Zeile (naechstes Event oder leer).
+func (s *Sync) nextLine() string {
+	evs, err := s.st.ListEvents(time.Now().Unix(), false)
+	if err != nil || len(evs) == 0 {
+		return "—"
+	}
+	e := evs[0]
+	return fmt.Sprintf("Naechstes Event: %s — %s",
+		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), e.Title)
+}
+
+// CreateTempChannel legt den Event-Raum an (vom Scheduler gerufen).
+func (s *Sync) CreateTempChannel(e *store.Event) (int64, error) {
+	name := e.ChannelName
+	if name == "" {
+		name = "🗓 " + e.Title
+	}
+	r := s.q.Exec((&query.Command{Name: "channelcreate"}).
+		P("channel_name", name).
+		P("channel_flag_temporary", "1"))
+	if !r.OK {
+		return 0, fmt.Errorf("channelcreate: %s", r.Message)
+	}
+	cid := s.findChannelCid(name)
+	return cid, nil
+}
+
+// DeleteTempChannel entfernt den Raum (force=1 inkl. Clients→raus).
+func (s *Sync) DeleteTempChannel(cid int64) {
+	s.q.Exec((&query.Command{Name: "channeldelete"}).
+		P("cid", fmt.Sprint(cid)).
+		P("force", "1"))
+}
+
+// bbEscape — BB-Markup sicher (eckige Klammern neutralisieren).
+func bbEscape(s string) string {
+	return strings.NewReplacer("[", "(", "]", ")").Replace(s)
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RaidCal — Events</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>📅 RaidCal</h1>
+  <nav>
+    {{if .IsAdmin}}<a class="btn" href="/new">+ Event</a>
+    <form method="post" action="/logout" style="display:inline">
+      <button class="btn dim">Logout</button></form>
+    {{else}}<a class="btn dim" href="/login">Admin-Login</a>{{end}}
+  </nav>
+</header>
+<main>
+{{if not .Events}}
+  <p class="empty">Keine Events eingetragen.</p>
+{{else}}
+<table>
+  <thead><tr><th>#</th><th>Event</th><th>Start</th><th>Dauer</th>
+    <th>✅</th><th>❔</th><th>❌</th><th></th></tr></thead>
+  <tbody>
+  {{range .Events}}
+  <tr class="{{if ne .State "open"}}cancelled{{end}}">
+    <td>{{.ID}}</td>
+    <td><a href="/e/{{.ID}}">{{.Title}}</a></td>
+    <td>{{.StartStr}}</td>
+    <td>{{.DurationMin}} min</td>
+    <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
+    <td>{{if $.IsAdmin}}<a href="/e/{{.ID}}">✏️</a>{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+</main>
+<footer>ts6-calbot · RSVP per PM an den Bot: <code>!rsvp &lt;id&gt; ja|nein|vielleicht</code></footer>
+</body>
+</html>

@@ -203,7 +203,7 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 			}
 			res := r.q.Exec((&query.Command{Name: "messagesend"}).
 				P("cluid", uid).
-				P("subject", fmt.Sprintf("RaidCalendar: %s", e.Title)).
+				P("subject", fmt.Sprintf("RaidKalender: %s", e.Title)).
 				P("message", text))
 			sent = sent || res.OK
 		}

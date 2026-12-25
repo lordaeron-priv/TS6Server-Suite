@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vorlagen — RaidCalendar</title>
+<title>{{.Tr "ui.tpl.h"}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
-<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>Event-Vorlagen</h1><nav><a class="btn dim" href="/">← Kalender</a><details class="thememenu"><summary class="btn dim">Theme</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">Standard</a>{{end}}</div></details></nav></header>
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.tpl.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 {{if .Templates}}
-<table><thead><tr><th>Name</th><th>Typ</th><th>Dauer</th>
-  <th>Max</th><th>Temp</th><th></th></tr></thead>
+<table><thead><tr><th>{{.Tr "ui.th.name"}}</th><th>{{.Tr "ui.f.type"}}</th><th>{{.Tr "ui.th.dur"}}</th>
+  <th>{{.Tr "ui.th.max"}}</th><th>{{.Tr "ui.th.temp"}}</th><th></th></tr></thead>
 <tbody>{{range .Templates}}
 <tr><td>{{.Name}}</td><td><span class="badge">{{.Type}}</span></td>
   <td>{{.DurationMin}} min</td><td>{{.MaxAttendees}}</td>
@@ -19,21 +19,21 @@
   <td><form method="post" action="/templates/{{.ID}}/delete">
     <button class="btn mini no">✗</button></form></td></tr>
 {{end}}</tbody></table>
-{{else}}<p class="empty">Keine Vorlagen.</p>{{end}}
+{{else}}<p class="empty">{{.Tr "ui.tpl.empty"}}</p>{{end}}
 
-<h2>Neue Vorlage</h2>
+<h2>{{.Tr "ui.tpl.new"}}</h2>
 <form method="post" action="/templates" class="editform">
-  <label>Name <input name="name" required autofocus></label>
-  <label>Typ <select name="type">
+  <label>{{.Tr "ui.th.name"}} <input name="name" required autofocus></label>
+  <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
   </select></label>
-  <label>Dauer (min) <input type="number" name="duration" value="120" min="1"></label>
-  <label>Max. Teilnehmer (0=∞) <input type="number" name="max_attendees" value="0" min="0"></label>
-  <label><input type="checkbox" name="temp_channel" checked> Temp-Channel</label>
-  <label>Beschreibung <textarea name="description"></textarea></label>
-  <button class="btn">Speichern</button>
+  <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1"></label>
+  <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
+  <label><input type="checkbox" name="temp_channel" checked> {{.Tr "ui.f.tc"}}</label>
+  <label>{{.Tr "ui.f.desc"}} <textarea name="description"></textarea></label>
+  <button class="btn">{{.Tr "ui.f.save"}}</button>
 </form>
 </main>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

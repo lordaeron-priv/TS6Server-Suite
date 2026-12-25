@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Neues Event — RaidCalendar</title>
+<title>{{.Tr "ui.new.title"}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
-<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>Neues Event</h1><nav><a class="btn dim" href="/">← Kalender</a><details class="thememenu"><summary class="btn dim">Theme</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">Standard</a>{{end}}</div></details></nav></header>
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.new.title"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 {{if .Templates}}
-<div class="tplbar"><b>Vorlage:</b>
+<div class="tplbar"><b>{{.Tr "ui.f.tpl"}}</b>
 {{range .Templates}}
   <button class="btn dim" type="button"
     onclick="applyTpl(this)" data-name="{{.Name}}" data-type="{{.Type}}"
@@ -20,19 +20,19 @@
 </div>
 {{end}}
 <form method="post" action="/new" class="editform" id="newform">
-  <label>Titel <input name="title" required autofocus></label>
-  <label>Typ <select name="type">
+  <label>{{.Tr "ui.f.title"}} <input name="title" required autofocus></label>
+  <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}
   </select></label>
-  <label>Start <input type="datetime-local" name="start" required></label>
-  <label>Dauer (min) <input type="number" name="duration" value="120" min="1" required></label>
-  <label>Max. Teilnehmer (0=∞) <input type="number" name="max_attendees" value="0" min="0"></label>
-  <label>Erinnerung (min vorher) <input type="number" name="remind_min" value="15" min="0"></label>
-  <label>Channel-Name <input name="channel_name" placeholder="leer = 🗓 Titel"></label>
-  <label><input type="checkbox" name="temp_channel" id="tcbox" checked> Temp-Channel zum Termin erzeugen</label>
-  <label><input type="checkbox" name="approve"> Anmeldungen brauchen Bestätigung</label>
-  <label>Beschreibung <textarea name="description"></textarea></label>
-  <button class="btn">Anlegen</button>
+  <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" required></label>
+  <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
+  <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
+  <label>{{.Tr "ui.f.remind"}} <input type="number" name="remind_min" value="15" min="0"></label>
+  <label>{{.Tr "ui.f.channel"}} <input name="channel_name" placeholder="{{.Tr "ui.f.chph"}}"></label>
+  <label><input type="checkbox" name="temp_channel" id="tcbox" checked> {{.Tr "ui.f.tc_new"}}</label>
+  <label><input type="checkbox" name="approve"> {{.Tr "ui.f.approve"}}</label>
+  <label>{{.Tr "ui.f.desc"}} <textarea name="description"></textarea></label>
+  <button class="btn">{{.Tr "ui.f.create"}}</button>
 </form>
 </main>
 <script>
@@ -46,6 +46,6 @@ function applyTpl(b){
   f.description.value = b.dataset.desc;
 }
 </script>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

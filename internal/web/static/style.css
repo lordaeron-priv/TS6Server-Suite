@@ -279,21 +279,21 @@ body.wow{background:
  url("/static/bg-wow.jpg") center top / cover fixed no-repeat,
  var(--bg)}
 
-/* LEGION — Illidan-Teufelsgruen (fel ・)
-   Artwork: pbWoW3 legion (towers) */
-body.legion{--bg:#070b04;--panel:#101a0c;--panel2:#16240f;
---panelhi:#1d3013;--fg:#d8ecc0;--dim:#8aa860;--faint:#5c7042;
---gold:#7cd430;--golddim:#5fa824;--golddark:#3a7818;
---edge:#2c461c;--edge2:#1c2e12;
+/* LEGION — Teal-Headings (#6F9CA2) + Fel-Gruen-Akzente
+   (echte pbwow3_legion-Palette); Artwork: towers.jpg */
+body.legion{--bg:#050807;--panel:#0e1311;--panel2:#141b17;
+--panelhi:#1a241e;--fg:#cfe4d8;--dim:#7f9a8a;--faint:#54685c;
+--gold:#8fc8d0;--golddim:#6f9ca2;--golddark:#3f6a70;
+--edge:#2e4a1e;--edge2:#1a2e12;
 background:
- linear-gradient(rgba(4,8,2,.8),rgba(4,8,2,.92)),
+ linear-gradient(rgba(3,6,4,.8),rgba(3,6,4,.92)),
  url("/static/bg-legion.jpg") center top / cover fixed no-repeat,
  var(--bg)}
 body.legion header{background:url("/static/stone.svg"),
-linear-gradient(#264418,#14280a 55%,#0c1804)}
-body.legion .btn{background:linear-gradient(rgba(64,116,24,.92),rgba(48,88,16,.94) 48%,rgba(32,60,8,.96)),
+linear-gradient(#1e3410,#101e08 55%,#081204)}
+body.legion .btn{background:linear-gradient(rgba(54,104,24,.92),rgba(38,76,14,.94) 48%,rgba(24,52,8,.96)),
 url("/static/texture-panel.jpg") center/cover;
-border-color:#0a1c02;color:#e2ffc4}
+border-color:#081a02;color:#dcf0b8}
 
 /* PANDARIA — Bernstein/Jade, warm
    Artwork: pbWoW3 pandaria (Mists) */

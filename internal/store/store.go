@@ -393,16 +393,26 @@ func (s *Store) AttendanceStats(nowTS int64) ([]struct {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []struct {
-		Event    Event
-		SignedUp int
-		Attended int
-	}
+	var evs []Event
 	for rows.Next() {
 		e, err := scanEvent(rows)
 		if err != nil {
 			return nil, err
 		}
+		evs = append(evs, *e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Counts erst NACH rows.Close() — MaxOpenConns(1): QueryRow
+	// innerhalb der offenen Rows haelt die einzige Verbindung.
+	var out []struct {
+		Event    Event
+		SignedUp int
+		Attended int
+	}
+	for _, e := range evs {
 		var su, at int
 		s.db.QueryRow(`SELECT COUNT(*) FROM rsvps WHERE event_id=?
 			AND state='yes' AND status IN ('confirmed','standby')`,
@@ -413,9 +423,9 @@ func (s *Store) AttendanceStats(nowTS int64) ([]struct {
 			Event    Event
 			SignedUp int
 			Attended int
-		}{*e, su, at})
+		}{e, su, at})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ---------- Templates ----------

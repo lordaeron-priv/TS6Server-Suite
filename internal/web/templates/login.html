@@ -1,31 +1,29 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Login — RaidCalendar</title>
+<title>{{.Tr "ui.login"}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
 <main class="loginbox">
-<h1>Login</h1>
+<h1>{{.Tr "ui.login"}}</h1>
 
-<p class="empty">Am einfachsten: im TS-Channel <code>!kalender</code>
-tippen → Link aus der PM klicken. Alternativ hier mit
-TS-Nick + Token einloggen:</p>
+<p class="empty">{{.Tr "ui.login.hint"}}</p>
 
 <form method="post" action="/login">
-  <input name="nick" placeholder="Dein TS-Nick">
-  <input name="token" placeholder="Token aus !kalender-PM">
-  <button class="btn">Login</button>
+  <input name="nick" placeholder="{{.Tr "ui.login.nick"}}">
+  <input name="token" placeholder="{{.Tr "ui.login.token"}}">
+  <button class="btn">{{.Tr "ui.login"}}</button>
 </form>
 
-<h2>Admin</h2>
+<h2>{{.Tr "ui.login.adminh"}}</h2>
 <form method="post" action="/login">
-  <input type="password" name="token" placeholder="Admin-Token">
-  <button class="btn dim">Admin-Login</button>
+  <input type="password" name="token" placeholder="{{.Tr "ui.login.admin"}}">
+  <button class="btn dim">{{.Tr "ui.login.adminbtn"}}</button>
 </form>
 </main>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

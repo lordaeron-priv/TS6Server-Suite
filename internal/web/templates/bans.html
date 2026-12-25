@@ -1,34 +1,34 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bans — RaidCalendar</title>
+<title>{{.Tr "ui.bans.h"}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
-<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>Sperrliste</h1><nav><a class="btn dim" href="/">← Kalender</a><details class="thememenu"><summary class="btn dim">Theme</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">Standard</a>{{end}}</div></details></nav></header>
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.bans.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 {{if .Bans}}
-<table><thead><tr><th>cldbid</th><th>Event</th><th>Grund</th><th></th></tr></thead>
+<table><thead><tr><th>{{.Tr "ui.bans.cldbid"}}</th><th>Event</th><th>{{.Tr "ui.bans.reason"}}</th><th></th></tr></thead>
 <tbody>{{range .Bans}}
 <tr><td>{{.Cldbid}}</td>
-  <td>{{if eq .EventID 0}}<b>alle Events</b>{{else}}#{{.EventID}}{{end}}</td>
+  <td>{{if eq .EventID 0}}<b>{{$.Tr "ui.bans.all"}}</b>{{else}}#{{.EventID}}{{end}}</td>
   <td>{{.Reason}}</td>
   <td><form method="post" action="/bans/{{.Cldbid}}/{{.EventID}}/delete">
     <button class="btn mini no">✗</button></form></td></tr>
 {{end}}</tbody></table>
-{{else}}<p class="empty">Keine Sperrungen.</p>{{end}}
+{{else}}<p class="empty">{{.Tr "ui.bans.empty"}}</p>{{end}}
 
-<h2>Sperren</h2>
+<h2>{{.Tr "ui.bans.add"}}</h2>
 <form method="post" action="/bans" class="editform">
-  <label>Client-DB-ID <input name="cldbid" required
-    placeholder="z.B. 25 — siehe TS6-Admin → Clients"></label>
-  <label>Event-ID (0 = alle Events) <input type="number" name="event_id" value="0" min="0"></label>
-  <label>Grund <input name="reason"></label>
-  <button class="btn danger">Sperren</button>
+  <label>{{.Tr "ui.bans.cldbid"}} <input name="cldbid" required
+    placeholder="{{.Tr "ui.bans.cldbid_ph"}}"></label>
+  <label>{{.Tr "ui.bans.evid"}} <input type="number" name="event_id" value="0" min="0"></label>
+  <label>{{.Tr "ui.bans.reason"}} <input name="reason"></label>
+  <button class="btn danger">{{.Tr "ui.bans.add"}}</button>
 </form>
 </main>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

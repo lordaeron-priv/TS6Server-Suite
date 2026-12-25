@@ -1,60 +1,59 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} — RaidCalendar</title>
+<title>{{.Title}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>#{{.ID}} {{.Title}} <span class="badge">{{.Type}}</span></h1>
-<nav><a class="btn dim" href="/">← Kalender</a><details class="thememenu"><summary class="btn dim">Theme</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">Standard</a>{{end}}</div></details></nav></header>
+<nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
-<p><b>Start:</b> {{.StartStr}} · <b>Dauer:</b> {{.DurationMin}} min
-{{if .MaxAttendees}} · <b>Limit:</b> {{.Yes}}/{{.MaxAttendees}}{{end}}
-{{if .Approve}} · <b>Bestätigung nötig</b>{{end}}
-{{if ne .State "open"}} · <b>Status:</b> {{.State}}{{end}}</p>
+<p><b>{{.Tr "ui.d.start"}}</b> {{.StartStr}} · <b>{{.Tr "ui.d.dur"}}</b> {{.DurationMin}} min
+{{if .MaxAttendees}} · <b>{{.Tr "ui.d.limit"}}</b> {{.Yes}}/{{.MaxAttendees}}{{end}}
+{{if .Approve}} · <b>{{.Tr "ui.d.approve"}}</b>{{end}}
+{{if ne .State "open"}} · <b>{{.Tr "ui.d.status"}}</b> {{.Tr (printf "ui.state.%s" .State)}}{{end}}</p>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
-{{if .ChannelName}}<p><b>Channel:</b> {{.ChannelName}}{{end}}
+{{if .ChannelName}}<p><b>{{.Tr "ui.d.channel"}}</b> {{.ChannelName}}{{end}}
 
 {{if .LoggedIn}}
 <div class="rsvpbox">
-  <b>Dabei?</b>
+  <b>{{.Tr "ui.r.q"}}</b>
   <form method="post" action="/e/{{.ID}}/rsvp" class="rsvpbtns">
-    <button name="state" value="yes" class="btn yes">✅ Ja</button>
-    <button name="state" value="maybe" class="btn maybe">❔ Vielleicht</button>
-    <button name="state" value="no" class="btn no">❌ Nein</button>
+    <button name="state" value="yes" class="btn yes">✅ {{.Tr "ui.r.yes"}}</button>
+    <button name="state" value="maybe" class="btn maybe">❔ {{.Tr "ui.r.maybe"}}</button>
+    <button name="state" value="no" class="btn no">❌ {{.Tr "ui.r.no"}}</button>
     <select name="role">
-      <option value="">— Rolle —</option>
+      <option value="">{{.Tr "ui.r.role"}}</option>
       {{range .Roles}}<option value="{{.}}"
         {{if eq $.MyRole .}}selected{{end}}>{{.}}</option>{{end}}
     </select>
-    <input name="note" placeholder="Kommentar…" value="">
+    <input name="note" placeholder="{{.Tr "ui.r.note"}}" value="">
   </form>
-  {{if .MyState}}<p class="mystate">Deine Antwort: <b>{{.MyState}}</b>
+  {{if .MyState}}<p class="mystate">{{.Tr "ui.r.mine"}} <b>{{.Tr (printf "ui.state.%s" .MyState)}}</b>
     {{if .MyRole}}({{.MyRole}}){{end}}</p>{{end}}
 </div>
 {{else}}
-<p class="empty">Zum Anmelden: im TS-Channel <code>!kalender</code> tippen
-→ Link klicken.</p>
+<p class="empty">{{.Tr "ui.r.howto"}}</p>
 {{end}}
 
-<h2>Anmeldungen <span class="cnt">✅{{.Yes}} ⏳{{.Standby}} ❔{{.Maybe}} ❌{{.No}}{{if .Pending}} 🕐{{.Pending}}{{end}}</span></h2>
+<h2>{{.Tr "ui.d.groups"}} <span class="cnt">✅{{.Yes}} ⏳{{.Standby}} ❔{{.Maybe}} ❌{{.No}}{{if .Pending}} 🕐{{.Pending}}{{end}}</span></h2>
 {{if .Confirmed}}
-<h3 class="grp yes">Dabei ({{len .Confirmed}})</h3>
+<h3 class="grp yes">{{.Tr "ui.g.yes"}} ({{len .Confirmed}})</h3>
 <table><tbody>{{range .Confirmed}}
 <tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td>
-  <td>{{if .Attended}}✔ da{{end}}</td></tr>
+  <td>{{if .Attended}}{{$.Tr "ui.g.da"}}{{end}}</td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .StandbyL}}
-<h3 class="grp standby">Standby ({{len .StandbyL}})</h3>
+<h3 class="grp standby">{{.Tr "ui.g.standby"}} ({{len .StandbyL}})</h3>
 <table><tbody>{{range .StandbyL}}
 <tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .PendingL}}
-<h3 class="grp pending">Wartet auf Bestätigung ({{len .PendingL}})</h3>
+<h3 class="grp pending">{{.Tr "ui.g.pending"}} ({{len .PendingL}})</h3>
 <table><tbody>{{range .PendingL}}
 <tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td>
   <td>{{if $.CanPlan}}
@@ -66,54 +65,54 @@
 {{end}}</tbody></table>
 {{end}}
 {{if .MaybeL}}
-<h3 class="grp maybe">Vielleicht ({{len .MaybeL}})</h3>
+<h3 class="grp maybe">{{.Tr "ui.g.maybe"}} ({{len .MaybeL}})</h3>
 <table><tbody>{{range .MaybeL}}
 <tr><td>{{.Name}}</td><td>{{roleTag .Role}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .NoL}}
-<h3 class="grp no">Abgemeldet ({{len .NoL}})</h3>
+<h3 class="grp no">{{.Tr "ui.g.no"}} ({{len .NoL}})</h3>
 <table><tbody>{{range .NoL}}
 <tr><td>{{.Name}}</td><td>{{.Note}}</td>
   <td>{{if $.CanPlan}}
   <form method="post" action="/e/{{$.ID}}/moderate" style="display:inline">
     <input type="hidden" name="cldbid" value="{{.Cldbid}}">
-    <button name="op" value="kick" class="btn mini no">ausblenden</button>
+    <button name="op" value="kick" class="btn mini no">{{$.Tr "ui.g.hide"}}</button>
   </form>{{end}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
-{{if not .RSVPs}}<p class="empty">Noch keine Anmeldungen.</p>{{end}}
+{{if not .RSVPs}}<p class="empty">{{.Tr "ui.g.empty"}}</p>{{end}}
 
 {{if .CanEdit}}
-<h2>Bearbeiten</h2>
+<h2>{{.Tr "ui.edit.h"}}</h2>
 <form method="post" action="/e/{{.ID}}/edit" class="editform">
-  <label>Titel <input name="title" value="{{.Title}}" required></label>
-  <label>Typ <select name="type">
+  <label>{{.Tr "ui.f.title"}} <input name="title" value="{{.Title}}" required></label>
+  <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}"
       {{if eq $.Type .}}selected{{end}}>{{.}}</option>{{end}}
   </select></label>
-  <label>Start <input type="datetime-local" name="start"
+  <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start"
     value="{{.StartLocal}}" required></label>
-  <label>Dauer (min) <input type="number" name="duration"
+  <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration"
     value="{{.DurationMin}}" min="1" required></label>
-  <label>Max. Teilnehmer (0=∞) <input type="number" name="max_attendees"
+  <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees"
     value="{{.MaxAttendees}}" min="0"></label>
-  <label>Erinnerung (min vorher) <input type="number" name="remind_min"
+  <label>{{.Tr "ui.f.remind"}} <input type="number" name="remind_min"
     value="{{.RemindMin}}" min="0"></label>
-  <label>Channel-Name <input name="channel_name" value="{{.ChannelName}}"></label>
+  <label>{{.Tr "ui.f.channel"}} <input name="channel_name" value="{{.ChannelName}}"></label>
   <label><input type="checkbox" name="temp_channel"
-    {{if .TempChannel}}checked{{end}}> Temp-Channel zum Termin</label>
+    {{if .TempChannel}}checked{{end}}> {{.Tr "ui.f.tc"}}</label>
   <label><input type="checkbox" name="approve"
-    {{if .Approve}}checked{{end}}> Anmeldungen brauchen Bestätigung</label>
-  <label>Beschreibung <textarea name="description">{{.Description}}</textarea></label>
-  <button class="btn">Speichern</button>
+    {{if .Approve}}checked{{end}}> {{.Tr "ui.f.approve"}}</label>
+  <label>{{.Tr "ui.f.desc"}} <textarea name="description">{{.Description}}</textarea></label>
+  <button class="btn">{{.Tr "ui.f.save"}}</button>
 </form>
 <form method="post" action="/e/{{.ID}}/delete"
-      onsubmit="return confirm('Event absagen?')">
-  <button class="btn danger">Event absagen</button>
+      onsubmit="return confirm('{{.Tr "ui.f.delq"}}')">
+  <button class="btn danger">{{.Tr "ui.f.del"}}</button>
 </form>
 {{end}}
 </main>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

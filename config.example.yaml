@@ -14,7 +14,7 @@ query:
   throttle_ms: 120               # Mindestabstand Kommandos (Anti-Flood)
 
 bot:
-  name: "RaidCalendar"                # sichtbarer Name des Query-Clients
+  name: "RaidKalender"                # sichtbarer Name des Query-Clients
   lang: "de"                     # de|en — Kataloge erweiterbar
 
 calendar:

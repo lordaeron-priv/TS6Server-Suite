@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Date}} — RaidCalendar</title>
+<title>{{.Date}} — RaidKalender</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 </head>
 <body class="{{.Theme}}">
-<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">← Kalender</a><details class="thememenu"><summary class="btn dim">Theme</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">Standard</a>{{end}}</div></details></nav></header>
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
 <main>
 {{if not .Events}}
-  <p class="empty">Keine Events an diesem Tag.</p>
+  <p class="empty">{{.Tr "ui.day.empty"}}</p>
 {{else}}
 <table>
-  <thead><tr><th>Typ</th><th>Event</th><th>Start</th><th>Dauer</th>
-    <th>✅</th><th>❔</th><th>❌</th><th>Ich</th></tr></thead>
+  <thead><tr><th>{{.Tr "ui.day.th.typ"}}</th><th>{{.Tr "ui.day.th.event"}}</th><th>{{.Tr "ui.day.th.start"}}</th><th>{{.Tr "ui.day.th.dur"}}</th>
+    <th>✅</th><th>❔</th><th>❌</th><th>{{.Tr "ui.day.th.me"}}</th></tr></thead>
   <tbody>
   {{range .Events}}
   <tr class="{{if ne .State "open"}}cancelled{{end}}">
@@ -23,13 +23,13 @@
     <td>{{.StartStr}}</td>
     <td>{{.DurationMin}} min</td>
     <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
-    <td>{{.MyState}}</td>
+    <td>{{if .MyState}}{{$.Tr (printf "ui.state.%s" .MyState)}}{{end}}</td>
   </tr>
   {{end}}
   </tbody>
 </table>
 {{end}}
 </main>
-<footer class="themes">Theme: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">Standard</a>{{end}}</footer>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

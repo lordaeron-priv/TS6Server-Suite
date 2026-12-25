@@ -141,6 +141,7 @@ func (s *Server) Run() error {
 	mux.HandleFunc("POST /bans", s.gated(s.banSave))
 	mux.HandleFunc("POST /bans/{cldbid}/{event}/delete", s.gated(s.banDel))
 	mux.HandleFunc("GET /theme", s.setTheme)
+	mux.HandleFunc("GET /lang", s.setLang)
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -174,6 +175,50 @@ func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// setLang = pro-User-Sprachwahl (?l=de|en → Cookie rc_lang, 1 Jahr).
+// l=default loescht den Cookie (zurueck zu bot.lang).
+func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
+	l := r.URL.Query().Get("l")
+	c := &http.Cookie{Name: "rc_lang", Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode}
+	switch {
+	case l == "default":
+		c.MaxAge = -1
+	case l == "de" || l == "en":
+		c.Value, c.MaxAge = l, 365*24*3600
+	}
+	if l == "default" || c.Value != "" {
+		http.SetCookie(w, c)
+	}
+	back := "/"
+	if ref := r.Referer(); ref != "" {
+		if u, err := url.Parse(ref); err == nil && u.RequestURI() != "" {
+			back = u.RequestURI()
+		}
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// langOf = UI-Sprache: rc_lang-Cookie schlaegt bot.lang.
+func (s *Server) langOf(r *http.Request) string {
+	if c, err := r.Cookie("rc_lang"); err == nil &&
+		(c.Value == "de" || c.Value == "en") {
+		return c.Value
+	}
+	return s.lang
+}
+
+// tr = UI-Text in der Sprache des Requests.
+func (s *Server) tr(r *http.Request, key string, args ...interface{}) string {
+	return i18n.T(s.langOf(r), key, args...)
+}
+
+// err = lokalisierter HTTP-Fehlertext.
+func (s *Server) err(w http.ResponseWriter, r *http.Request,
+	key string, code int) {
+	http.Error(w, s.tr(r, key), code)
 }
 
 // ---------- Sessions ----------
@@ -226,7 +271,7 @@ func (s *Server) gated(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !s.canPlan(se) {
-			http.Error(w, "keine Planer-Rechte", http.StatusForbidden)
+			s.err(w, r, "err.noplan", http.StatusForbidden)
 			return
 		}
 		next(w, r)
@@ -240,8 +285,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	t := r.URL.Query().Get("t")
 	cldbid, nick, sgs, ok := s.bot.RedeemToken(t)
 	if !ok {
-		http.Error(w, "Token ungueltig oder abgelaufen — !kalender neu senden",
-			http.StatusForbidden)
+		s.err(w, r, "err.token", http.StatusForbidden)
 		return
 	}
 	s.newSession(w, session{cldbid: cldbid, nick: nick, sgs: sgs})
@@ -267,7 +311,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		http.Error(w, "Login fehlgeschlagen", http.StatusForbidden)
+		s.err(w, r, "err.loginfail", http.StatusForbidden)
 		return
 	}
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -287,7 +331,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	se, ok := s.getSession(r)
 	if !ok || se.cldbid == "" {
-		http.Error(w, "nicht eingeloggt — !kalender", http.StatusForbidden)
+		s.err(w, r, "err.login", http.StatusForbidden)
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -297,17 +341,16 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e.State != "open" {
-		http.Error(w, "Event ist abgesagt", http.StatusForbidden)
+		s.err(w, r, "err.cancelled", http.StatusForbidden)
 		return
 	}
 	state := r.FormValue("state")
 	if state != "yes" && state != "no" && state != "maybe" {
-		http.Error(w, "bad state", http.StatusBadRequest)
+		s.err(w, r, "err.badstate", http.StatusBadRequest)
 		return
 	}
 	if s.st.IsBanned(se.cldbid, id) {
-		http.Error(w, "du bist fuer dieses Event gesperrt",
-			http.StatusForbidden)
+		s.err(w, r, "err.banned", http.StatusForbidden)
 		return
 	}
 	role := r.FormValue("role")
@@ -336,7 +379,7 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		rv.Status = "denied"
 	}
 	if err := s.st.SetRSVP(rv); err != nil {
-		http.Error(w, "db", http.StatusInternalServerError)
+		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
 	}
 	s.notifyPromoted(s.st.PromoteStandby(e), e)
@@ -395,9 +438,17 @@ type vm struct {
 	Logo      string
 	Themes    []string
 	ThemeSelf bool // Theme kommt aus dem rc_theme-Cookie (nicht config)
+	Lang      string
+	LangSelf  bool // Sprache kommt aus dem rc_lang-Cookie (nicht bot.lang)
 	Types     []string
 	Roles     []string
 	Templates []store.Template
+}
+
+// Tr = UI-Text in der Sprache der View (Methode — func-Felder lassen
+// sich in Templates nicht mit Argumenten aufrufen).
+func (v vm) Tr(key string, args ...interface{}) string {
+	return i18n.T(v.Lang, key, args...)
 }
 
 func (s *Server) baseVM(r *http.Request) vm {
@@ -410,11 +461,13 @@ func (s *Server) baseVM(r *http.Request) vm {
 		theme, self = c.Value, c.Value != s.cfg.Web.Theme
 	}
 	banner, logo := s.cfg.ThemeLook(theme)
+	lang := s.langOf(r)
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), PublicURL: s.cfg.Web.PublicURL,
 		ThemeCSS: s.cfg.Web.ThemeCSS,
 		Theme: theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
+		Lang: lang, LangSelf: lang != s.lang,
 		Types: EventTypes, Roles: Roles,
 		Templates: tpls}
 }
@@ -538,11 +591,14 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 		weeks = append(weeks, cells[i:end])
 	}
 	m := monthVM{vm: s.baseVM(r),
-		Title:  first.Format("January 2006"),
+		Title: s.tr(r, "ui.m"+strconv.Itoa(int(first.Month()))) +
+			" " + strconv.Itoa(year),
 		PrevY:  prev.Year(), PrevM: int(prev.Month()),
 		NextY:  next.Year(), NextM: int(next.Month()),
 		Weeks:  weeks,
-		Weekdays: []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}}
+		Weekdays: []string{s.tr(r, "ui.wd1"), s.tr(r, "ui.wd2"),
+			s.tr(r, "ui.wd3"), s.tr(r, "ui.wd4"), s.tr(r, "ui.wd5"),
+			s.tr(r, "ui.wd6"), s.tr(r, "ui.wd7")}}
 	s.tpl.ExecuteTemplate(w, "month.html", m)
 }
 
@@ -561,7 +617,9 @@ func (s *Server) day(w http.ResponseWriter, r *http.Request) {
 		vm
 		Date   string
 		Events []eventVM
-	}{s.baseVM(r), d0.Format("Monday, 02.01.2006"), nil}
+	}{s.baseVM(r), s.tr(r,
+		"ui.wd"+strconv.Itoa((int(d0.Weekday())+6)%7+1)) +
+		", " + d0.Format("02.01.2006"), nil}
 	for _, e := range evs {
 		m.Events = append(m.Events, s.toVM(e, se))
 	}
@@ -628,7 +686,7 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 	max, _ := strconv.Atoi(r.FormValue("max_attendees"))
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" || dur <= 0 {
-		http.Error(w, "invalid", http.StatusBadRequest)
+		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
 	}
 	typ := r.FormValue("type")
@@ -666,7 +724,7 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {
 	cldbid := strings.TrimSpace(r.FormValue("cldbid"))
 	if cldbid == "" {
-		http.Error(w, "cldbid fehlt", http.StatusBadRequest)
+		s.err(w, r, "err.cldbid", http.StatusBadRequest)
 		return
 	}
 	evID, _ := strconv.ParseInt(r.FormValue("event_id"), 10, 64)
@@ -692,12 +750,12 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	se, _ := s.getSession(r)
 	e, ok := s.formEvent(r, nil)
 	if !ok {
-		http.Error(w, "invalid", http.StatusBadRequest)
+		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
 	}
 	e.CreatedBy = se.cldbid
 	if _, err := s.st.CreateEvent(e); err != nil {
-		http.Error(w, "db", http.StatusInternalServerError)
+		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
 	}
 	s.changed()
@@ -713,15 +771,15 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !se.admin && old.CreatedBy != se.cldbid {
-		http.Error(w, "nur eigene Events", http.StatusForbidden)
+		s.err(w, r, "err.own", http.StatusForbidden)
 		return
 	}
 	if _, ok := s.formEvent(r, old); !ok {
-		http.Error(w, "invalid", http.StatusBadRequest)
+		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
 	}
 	if err := s.st.UpdateEvent(old); err != nil {
-		http.Error(w, "db", http.StatusInternalServerError)
+		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
 	}
 	s.changed()
@@ -733,7 +791,7 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if e, err := s.st.GetEvent(id); err == nil {
 		if !se.admin && e.CreatedBy != se.cldbid {
-			http.Error(w, "nur eigene Events", http.StatusForbidden)
+			s.err(w, r, "err.own", http.StatusForbidden)
 			return
 		}
 		e.State = "cancelled"

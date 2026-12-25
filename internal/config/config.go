@@ -135,7 +135,7 @@ func Load(path string) (*Config, error) {
 		c.Query.ThrottleMs = 120 // konservativ vs. Anti-Flood
 	}
 	if c.Bot.Name == "" {
-		c.Bot.Name = "RaidCalendar"
+		c.Bot.Name = "RaidKalender"
 	}
 	if c.Bot.Lang == "" {
 		c.Bot.Lang = "de"

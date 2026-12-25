@@ -94,8 +94,7 @@ func Open(path string) (*Store, error) {
 // (nur wenn die Tabelle leer ist — Fehler unkritisch).
 func (s *Store) seedTemplates() {
 	var n int
-	s.db.QueryRow(`SELECT COUNT(*) FROM templates`).Scan(&n)
-	if n > 0 {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM templates`).Scan(&n); err != nil || n > 0 {
 		return
 	}
 	for _, t := range []Template{

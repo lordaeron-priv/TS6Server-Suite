@@ -14,6 +14,8 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -150,7 +152,8 @@ func (s *Server) Run() error {
 // t=default loescht den Cookie (zurueck zum config-Theme).
 func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) {
 	t := r.URL.Query().Get("t")
-	c := &http.Cookie{Name: "rc_theme", Path: "/", SameSite: http.SameSiteLaxMode}
+	c := &http.Cookie{Name: "rc_theme", Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode}
 	switch {
 	case t == "default":
 		c.MaxAge = -1 // loeschen
@@ -162,9 +165,13 @@ func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) {
 	if t == "default" || c.Value != "" {
 		http.SetCookie(w, c)
 	}
-	back := r.Referer()
-	if back == "" {
-		back = "/"
+	// Zurueck auf die Herkunftsseite — aber nur der Pfad (kein
+	// Origin): Referer-Redirects duerfen nicht off-site gehen
+	back := "/"
+	if ref := r.Referer(); ref != "" {
+		if u, err := url.Parse(ref); err == nil && u.RequestURI() != "" {
+			back = u.RequestURI()
+		}
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
@@ -486,7 +493,8 @@ type cellEvent struct {
 func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	year, mon := now.Year(), int(now.Month())
-	if y, err := strconv.Atoi(r.URL.Query().Get("y")); err == nil {
+	if y, err := strconv.Atoi(r.URL.Query().Get("y")); err == nil &&
+		y >= 1970 && y <= 2100 {
 		year = y
 	}
 	if m, err := strconv.Atoi(r.URL.Query().Get("m")); err == nil &&
@@ -623,8 +631,15 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid", http.StatusBadRequest)
 		return
 	}
+	typ := r.FormValue("type")
+	if !slices.Contains(EventTypes, typ) {
+		typ = ""
+	}
+	if max < 0 {
+		max = 0
+	}
 	s.st.CreateTemplate(&store.Template{
-		Name: name, Type: r.FormValue("type"),
+		Name: name, Type: typ,
 		Icon: strings.TrimSpace(r.FormValue("icon")), DurationMin: dur,
 		MaxAttendees: max, TempChannel: r.FormValue("temp_channel") == "on",
 		Description: strings.TrimSpace(r.FormValue("description"))})
@@ -745,7 +760,9 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 		e = &store.Event{CreatedTS: time.Now().Unix()}
 	}
 	e.Title = title
-	e.Type = r.FormValue("type")
+	if t := r.FormValue("type"); slices.Contains(EventTypes, t) {
+		e.Type = t
+	}
 	e.Icon = strings.TrimSpace(r.FormValue("icon"))
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
@@ -754,6 +771,9 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	e.TempChannel = r.FormValue("temp_channel") == "on"
 	e.Approve = r.FormValue("approve") == "on"
 	e.MaxAttendees, _ = strconv.Atoi(r.FormValue("max_attendees"))
+	if e.MaxAttendees < 0 {
+		e.MaxAttendees = 0
+	}
 	if rm, err := strconv.Atoi(r.FormValue("remind_min")); err == nil && rm >= 0 {
 		e.RemindMin = rm
 	} else if e.RemindMin == 0 {

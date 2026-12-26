@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Tr "ui.ad.h"}} — {{.Tr "ui.brand"}}</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
+{{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.ad.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
@@ -58,6 +59,21 @@
 
 <button class="btn">{{.Tr "ui.f.save"}}</button>
 </form>
+
+<h2>{{.Tr "ui.ad.themes"}}</h2>
+<div class="panel">
+  {{if .TErr}}<p class="err">⚠ {{.Tr .TErr}}</p>{{end}}
+  {{if .DiskThemes}}<table class="kv">
+    {{range .DiskThemes}}<tr><td class="mono">{{.}}</td>
+      <td><form method="post" action="/admin/themes/{{.}}/delete" style="display:inline"
+        onsubmit="return confirm('{{$.Tr "ui.ad.themedelq"}}')"><button class="btn mini">{{$.Tr "ui.f.remove"}}</button></form></td></tr>{{end}}
+  </table>{{else}}<p class="hint">{{.Tr "ui.ad.nothemes"}}</p>{{end}}
+  <form method="post" action="/admin/themes" enctype="multipart/form-data">
+    <input type="file" name="zip" accept=".zip" required>
+    <button class="btn">{{.Tr "ui.ad.themeup"}}</button>
+  </form>
+  <p class="hint">{{.Tr "ui.ad.themeshint"}}</p>
+</div>
 
 <h2>{{.Tr "ui.ad.iface"}}</h2>
 <div class="panel">

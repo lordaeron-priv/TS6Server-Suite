@@ -7,6 +7,7 @@
 package web
 
 import (
+	"archive/zip"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -126,16 +127,13 @@ func roleIconFile(r string) string {
 // sonst waere /static/icons/../../etc/passwd moeglich).
 var iconNameRe = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// iconDir = Platte fuer zusaetzliche Nutzer-Icons (ohne Rebuild).
-const iconDir = "internal/web/static/icons"
-
-// iconExists: im Embed FS ODER als Nutzer-Datei auf der Platte.
+// iconExists: im Embed FS ODER als Nutzer-Datei in <DataDir>/icons/.
 func iconExists(name string) bool {
 	if f, err := content.Open("static/icons/" + name + ".jpg"); err == nil {
 		f.Close()
 		return true
 	}
-	_, err := os.Stat(filepath.Join(iconDir, name+".jpg"))
+	_, err := os.Stat(filepath.Join(config.IconsDir(), name+".jpg"))
 	return err == nil
 }
 
@@ -187,8 +185,10 @@ func (s *Server) Run() error {
 			http.FileServerFS(content).ServeHTTP(w, r)
 		}))
 	// Icons: eingebettet ODER vom Dateisystem (Nutzer koennen eigene
-	// Icons in internal/web/static/icons/ ablegen — kein Rebuild).
+	// Icons in data/icons/ ablegen — kein Rebuild). Disk-Themes:
+	// /static/themes/<name>/<file> aus data/themes/ (admin-installiert).
 	mux.HandleFunc("GET /static/icons/", s.serveIcon)
+	mux.HandleFunc("GET /static/themes/", s.serveThemeFile)
 	mux.HandleFunc("GET /{$}", s.month)
 	mux.HandleFunc("GET /day", s.day)
 	mux.HandleFunc("GET /stats", s.stats)
@@ -206,6 +206,9 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /admin", s.adminOnly(s.adminPage))
 	mux.HandleFunc("POST /admin", s.adminOnly(s.adminSave))
 	mux.HandleFunc("POST /admin/token", s.adminOnly(s.adminToken))
+	mux.HandleFunc("POST /admin/themes", s.adminOnly(s.themeUpload))
+	mux.HandleFunc("POST /admin/themes/{name}/delete",
+		s.adminOnly(s.themeDelete))
 	mux.HandleFunc("GET /templates", s.gated(s.templates))
 	mux.HandleFunc("POST /templates", s.gated(s.templateSave))
 	mux.HandleFunc("POST /templates/{id}/delete", s.gated(s.templateDel))
@@ -241,11 +244,31 @@ func (s *Server) serveIcon(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, content, "static/icons/"+name)
 		return
 	}
-	p := filepath.Join(iconDir, name)
+	p := filepath.Join(config.IconsDir(), name)
 	if _, err := os.Stat(p); err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	http.ServeFile(w, r, p)
+}
+
+// serveThemeFile = Dateien nachinstallierter Themes aus
+// data/themes/<name>/<file>. Name + Datei sind strikt gewhitelistet
+// (flache Namen, keine Pfad-Bestandteile — kein Traversal moeglich).
+func (s *Server) serveThemeFile(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/static/themes/")
+	parts := strings.Split(rest, "/")
+	if len(parts) != 2 || !config.ValidThemeName(parts[0]) ||
+		!config.ValidThemeFile(parts[1]) {
+		http.NotFound(w, r)
+		return
+	}
+	p := filepath.Join(config.ThemesDir(), parts[0], parts[1])
+	if _, err := os.Stat(p); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFile(w, r, p)
 }
 
@@ -564,6 +587,7 @@ type vm struct {
 	Nick      string
 	PublicURL string
 	ThemeCSS  string
+	ThemeCSS2 string // Extra-Stylesheet eines Disk-Themes ("" = keins)
 	Theme     string
 	Banner    string
 	Logo      string
@@ -603,6 +627,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
 		PublicURL: s.cfg.Web.PublicURL,
 		ThemeCSS:  s.cfg.Web.ThemeCSS,
+		ThemeCSS2: config.ThemeCSSURL(theme),
 		Theme:     theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != s.lang,
@@ -1036,14 +1061,17 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	m := struct {
 		vm
-		Set   map[string]string // DB-Overlay-Werte
-		Yaml  config.Config     // config.yaml-Snapshot (Defaults)
-		Keys  []string
-		Flash string
-		Saved bool
-		Cfg   *config.Config // effektive Werte + Query-Read-only
+		Set        map[string]string // DB-Overlay-Werte
+		Yaml       config.Config     // config.yaml-Snapshot (Defaults)
+		Keys       []string
+		Flash      string
+		Saved      bool
+		TErr       string         // i18n-Key eines Theme-Upload-Fehlers
+		DiskThemes []string       // nachinstallierte Themes
+		Cfg        *config.Config // effektive Werte + Query-Read-only
 	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
-		Keys: config.SettingKeys, Cfg: s.cfg}
+		Keys: config.SettingKeys, Cfg: s.cfg,
+		TErr: r.URL.Query().Get("terr"), DiskThemes: config.DiskThemeNames()}
 	ov, err := s.st.AllSettings()
 	if err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
@@ -1107,6 +1135,57 @@ func (s *Server) adminToken(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.flashes[c.Value] = tok
 		s.mu.Unlock()
+	}
+	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+}
+
+// rescanThemes: Disk-Themes neu einlesen; wurde das aktive Theme
+// geloescht, faellt die Config auf "wow" zurueck.
+func (s *Server) rescanThemes() {
+	config.ScanThemes()
+	if !config.ValidTheme(s.cfg.Web.Theme) {
+		s.cfg.ApplySetting("web.theme", "wow")
+	}
+}
+
+// themeUpload installiert ein Theme aus einem Zip (nur Admins):
+// Pflicht theme.css, optional bg.*/logo.* — landet in data/themes/.
+func (s *Server) themeUpload(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		http.Redirect(w, r, "/admin?terr=err.themezip",
+			http.StatusSeeOther)
+		return
+	}
+	f, hdr, err := r.FormFile("zip")
+	if err != nil {
+		http.Redirect(w, r, "/admin?terr=err.themezip",
+			http.StatusSeeOther)
+		return
+	}
+	defer f.Close()
+	zr, err := zip.NewReader(f, hdr.Size)
+	if err != nil {
+		http.Redirect(w, r, "/admin?terr=err.themezip",
+			http.StatusSeeOther)
+		return
+	}
+	if _, err := config.InstallThemeZip(zr, hdr.Filename); err != nil {
+		http.Redirect(w, r, "/admin?terr=err.themecss",
+			http.StatusSeeOther)
+		return
+	}
+	s.rescanThemes()
+	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+}
+
+// themeDelete entfernt ein nachinstalliertes Theme (nur Admins;
+// eingebettete Themes sind nicht loeschbar).
+func (s *Server) themeDelete(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if config.ValidThemeName(name) && config.IsDiskTheme(name) {
+		os.RemoveAll(filepath.Join(config.ThemesDir(), name))
+		s.rescanThemes()
 	}
 	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
 }

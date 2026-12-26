@@ -157,6 +157,8 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 .panel label{display:grid;gap:4px;color:var(--dim);margin:8px 0}
 .saved{color:#8fc98f;border:1px solid #3a6b3a;background:rgba(60,120,60,.15);
   padding:8px 12px;border-radius:4px}
+.err{color:#e8a0a0;border:1px solid #7a3a3a;background:rgba(140,50,50,.15);
+  padding:8px 12px;border-radius:4px}
 .kv{border-collapse:collapse}
 .kv td{padding:3px 14px 3px 0;color:var(--dim)}
 .kv td+td{color:var(--fg)}

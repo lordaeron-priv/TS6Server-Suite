@@ -70,6 +70,7 @@
   "ui.f.delq": "Cancel the event?", "ui.f.chph": "empty = 🗓 title",
   "ui.f.uncancel": "Reactivate event",
   "ui.f.uncancelq": "Reactivate this event?",
+  "ui.f.remove": "Remove",
   "ui.f.tpl": "Template:", "ui.f.inst": "Instance:", "ui.th.namede": "Name (de)",
   "ui.f.instdef": "— custom —",
   "ui.f.repeat": "Repeat:", "ui.f.ev0": "once",
@@ -122,6 +123,8 @@
   "err.invalid": "invalid input",
   "err.own": "only own events",
   "err.cldbid": "cldbid missing",
+  "err.themezip": "invalid or oversized theme zip (max. 8 MB)",
+  "err.themecss": "zip rejected: theme.css missing or invalid theme name",
   "ui.admin": "Admin",
   "ui.ad.h": "Admin Center",
   "ui.ad.saved": "Settings saved.",
@@ -151,5 +154,10 @@
   "ui.ad.regenconfirm": "Generate new token? All admin logins will need the new token.",
   "ui.ad.newtoken": "New admin token:",
   "ui.ad.tokenwarn": "Shown only once — store it safely now!",
+  "ui.ad.themes": "Themes",
+  "ui.ad.nothemes": "No installed themes.",
+  "ui.ad.themeup": "Upload theme (zip)",
+  "ui.ad.themedelq": "Really remove this theme?",
+  "ui.ad.themeshint": "Zip with theme.css (required) + optional bg.* / logo.* — extracted to data/themes/<name>/ and listed in the theme menu immediately. Built-in themes cannot be removed.",
   "ui.ad.tools": "Management"
 }

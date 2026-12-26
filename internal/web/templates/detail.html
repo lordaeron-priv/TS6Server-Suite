@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.Tr "ui.brand"}}</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
+{{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1><img class="ic" src="{{.Icon}}" alt=""> #{{.ID}} {{.Title}} <span class="badge">{{typeImg .Type}} {{.Tr (printf "type.%s" .Type)}}</span></h1>

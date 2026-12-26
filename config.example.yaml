@@ -35,6 +35,8 @@ web:
   public_url: ""
   # Farb-Variante (WoW-DK/pbWoW-Stil, je Theme eigenes Artwork):
   # wow|horde|alliance|fel|wotlk|pandaria|diablo|xmas
+  # + nachinstallierte Disk-Themes aus data/themes/<name>/ (Admin-Center
+  #   → Themes: Zip mit theme.css [Pflicht] + optional bg.*/logo.*).
   theme: "wow"
   # Optionales Header-Artwork aus /static (eigenes Bild, z.B.
   # Gilden-/Raid-Screenshot): "/static/banner.jpg" — "" = Standard
@@ -50,3 +52,7 @@ remind:
   tick_sec: 30                   # Scheduler-Intervall
 
 db_path: "raidcal.db"            # SQLite-Datei
+
+# Laufzeit-Daten relativ zum Arbeitsverzeichnis (nicht konfigurierbar):
+#   data/themes/<name>/  nachinstallierte Themes (theme.css + bg.* + logo.*)
+#   data/icons/          eigene Event-Icons (<name>.jpg, kein Rebuild nötig)

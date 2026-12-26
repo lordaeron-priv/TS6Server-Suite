@@ -70,6 +70,7 @@
   "ui.f.delq": "Event absagen?", "ui.f.chph": "leer = 🗓 Titel",
   "ui.f.uncancel": "Event reaktivieren",
   "ui.f.uncancelq": "Event wieder aktivieren?",
+  "ui.f.remove": "Entfernen",
   "ui.f.tpl": "Vorlage:", "ui.f.inst": "Instanz:", "ui.th.namede": "Name (de)",
   "ui.f.instdef": "— manuell —",
   "ui.f.repeat": "Wiederholen:", "ui.f.ev0": "einmalig",
@@ -122,6 +123,8 @@
   "err.invalid": "ungültige Eingabe",
   "err.own": "nur eigene Events",
   "err.cldbid": "cldbid fehlt",
+  "err.themezip": "Theme-Zip ungültig oder zu groß (max. 8 MB)",
+  "err.themecss": "Zip abgelehnt: theme.css fehlt oder Theme-Name ungültig",
   "ui.admin": "Admin",
   "ui.ad.h": "Admin-Center",
   "ui.ad.saved": "Einstellungen gespeichert.",
@@ -151,5 +154,10 @@
   "ui.ad.regenconfirm": "Neues Token generieren? Alle Admin-Logins brauchen danach das neue Token.",
   "ui.ad.newtoken": "Neues Admin-Token:",
   "ui.ad.tokenwarn": "Nur einmalig sichtbar — jetzt sicher ablegen!",
+  "ui.ad.themes": "Themes",
+  "ui.ad.nothemes": "Keine nachinstallierten Themes.",
+  "ui.ad.themeup": "Theme hochladen (Zip)",
+  "ui.ad.themedelq": "Theme wirklich entfernen?",
+  "ui.ad.themeshint": "Zip mit theme.css (Pflicht) + optional bg.* / logo.* — landet in data/themes/<name>/ und erscheint sofort im Theme-Menü. Eingebettete Themes können nicht entfernt werden.",
   "ui.ad.tools": "Verwaltung"
 }

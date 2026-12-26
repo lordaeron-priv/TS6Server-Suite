@@ -2,11 +2,17 @@
 package config
 
 import (
+	"archive/zip"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -71,6 +77,204 @@ type Config struct {
 	DBPath string `yaml:"db_path"` // SQLite-Datei
 }
 
+// DataDir = Wurzel fuer Laufzeit-Daten relativ zum Arbeitsverzeichnis:
+// data/themes/<name>/ = nachinstallierte Themes, data/icons/ =
+// Icon-Drops ohne Rebuild. In Tests ueberschreibbar.
+var DataDir = "data"
+
+// ThemesDir = <DataDir>/themes — ein Unterordner pro Disk-Theme.
+func ThemesDir() string { return filepath.Join(DataDir, "themes") }
+
+// IconsDir = <DataDir>/icons — Nutzer-Icon-Drops.
+func IconsDir() string { return filepath.Join(DataDir, "icons") }
+
+// themeNameRe = erlaubte Theme-Namen (Ordnername = Theme-Name — das
+// Muster macht den Namen URL- und pfadsicher).
+var themeNameRe = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// themeFileRe = Dateien, die ein Theme-Ordner/-Zip enthalten darf:
+// Pflicht theme.css + optionale Artwork-Dateien.
+var themeFileRe = regexp.MustCompile(
+	`^(theme\.css|bg\.(jpe?g|png|webp|gif|svg)|logo\.(jpe?g|png|webp|gif|svg))$`)
+
+// ValidThemeName = Name als Theme-Ordner/URL-Teil zulaessig.
+func ValidThemeName(name string) bool { return themeNameRe.MatchString(name) }
+
+// ValidThemeFile = Dateiname innerhalb eines Theme-Ordners zulaessig.
+func ValidThemeFile(base string) bool { return themeFileRe.MatchString(base) }
+
+// DiskTheme = nachinstalliertes Theme aus <ThemesDir>/<name>/
+// (Ordnername = Theme-Name; Banner/Logo = URL-Pfade, "" wenn die
+// Datei nicht existiert — dann regelt theme.css den Look allein).
+type DiskTheme struct {
+	Name   string
+	Banner string
+	Logo   string
+}
+
+var diskMu sync.RWMutex
+var diskThemes = map[string]DiskTheme{}
+
+var themeArtExts = []string{"jpg", "jpeg", "png", "webp", "gif", "svg"}
+
+// ScanThemes liest <ThemesDir>/ neu ein: jeder Unterordner mit
+// theme.css wird registriert. Laueft beim Config-Load + nach
+// Theme-Upload/-Delete im Admin-Center.
+func ScanThemes() {
+	found := map[string]DiskTheme{}
+	entries, _ := os.ReadDir(ThemesDir())
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || !themeNameRe.MatchString(name) {
+			continue
+		}
+		dir := filepath.Join(ThemesDir(), name)
+		if _, err := os.Stat(filepath.Join(dir, "theme.css")); err != nil {
+			continue // ohne theme.css kein Theme
+		}
+		t := DiskTheme{Name: name}
+		for _, ext := range themeArtExts {
+			if _, err := os.Stat(filepath.Join(dir, "bg."+ext)); err == nil {
+				t.Banner = "/static/themes/" + name + "/bg." + ext
+				break
+			}
+		}
+		for _, ext := range themeArtExts {
+			if _, err := os.Stat(filepath.Join(dir, "logo."+ext)); err == nil {
+				t.Logo = "/static/themes/" + name + "/logo." + ext
+				break
+			}
+		}
+		found[name] = t
+	}
+	diskMu.Lock()
+	diskThemes = found
+	diskMu.Unlock()
+}
+
+// lookupTheme = {Banner, Logo, isDisk} — Disk-Themes schatten
+// eingebettete gleichen Namens (Admin-Override gewinnt).
+func lookupTheme(name string) (banner, logo string, disk bool) {
+	diskMu.RLock()
+	defer diskMu.RUnlock()
+	if t, ok := diskThemes[name]; ok {
+		return t.Banner, t.Logo, true
+	}
+	if a, ok := themeAssets[name]; ok {
+		return a[0], a[1], false
+	}
+	return "", "", false
+}
+
+// DiskThemeNames = Namen der nachinstallierten Themes (Admin-Liste).
+func DiskThemeNames() []string {
+	diskMu.RLock()
+	defer diskMu.RUnlock()
+	out := make([]string, 0, len(diskThemes))
+	for k := range diskThemes {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsDiskTheme = name ist ein nachinstalliertes Theme.
+func IsDiskTheme(name string) bool {
+	diskMu.RLock()
+	defer diskMu.RUnlock()
+	_, ok := diskThemes[name]
+	return ok
+}
+
+// ThemeCSSURL = zusaetzliches Stylesheet eines Disk-Themes
+// ("" = Built-in ohne Extra-CSS).
+func ThemeCSSURL(name string) string {
+	if IsDiskTheme(name) {
+		return "/static/themes/" + name + "/theme.css"
+	}
+	return ""
+}
+
+// themeNameFrom macht aus Zip-/Ordnernamen einen gueltigen
+// Theme-Namen ("" wenn nichts Verwertbares uebrig bleibt).
+func themeNameFrom(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	last := byte(0)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z' || c >= '0' && c <= '9' ||
+			c == '-' || c == '_':
+			b.WriteByte(c)
+			last = c
+		case c == ' ' || c == '.' || c == '/':
+			if last != '-' && b.Len() > 0 {
+				b.WriteByte('-')
+				last = '-'
+			}
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if themeNameRe.MatchString(out) {
+		return out
+	}
+	return ""
+}
+
+// InstallThemeZip entpackt ein Theme-Archiv nach <ThemesDir>/<name>/
+// und liefert den Theme-Namen. Erlaubt sind nur theme.css (Pflicht)
+// sowie bg.*/logo.* — alles andere wird ignoriert; Eintraege werden
+// auf ihren Basisnamen reduziert (kein Zip-Slip moeglich) und pro
+// Datei auf 2 MiB begrenzt (Zip-Bomben).
+func InstallThemeZip(zr *zip.Reader, zipName string) (string, error) {
+	files := map[string][]byte{}
+	top := ""
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		parts := strings.Split(filepath.ToSlash(f.Name), "/")
+		if len(parts) > 1 && top == "" {
+			top = parts[0]
+		}
+		base := strings.ToLower(parts[len(parts)-1])
+		if !themeFileRe.MatchString(base) {
+			continue // fremde Dateien ignorieren
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return "", err
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, 2<<20))
+		rc.Close()
+		if err != nil {
+			return "", err
+		}
+		files[base] = data
+	}
+	if files["theme.css"] == nil {
+		return "", errors.New("theme.css fehlt im Archiv")
+	}
+	name := themeNameFrom(top)
+	if name == "" {
+		name = themeNameFrom(strings.TrimSuffix(zipName, ".zip"))
+	}
+	if name == "" {
+		return "", errors.New("kein gueltiger Theme-Name")
+	}
+	dir := filepath.Join(ThemesDir(), name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	for base, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, base), data, 0o644); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
+}
+
 // themeAssets bildet web.theme auf {Banner, Logo} ab
 // (pbWoW3-Childstyle-Artwork unter internal/web/static, GPL).
 var themeAssets = map[string][2]string{
@@ -84,31 +288,40 @@ var themeAssets = map[string][2]string{
 	"xmas":     {"/static/bg-xmas.jpg", "/static/logo-xmas.png"},
 }
 
-// ThemeNames = alle bekannten Themes (fuer den UI-Umschalter).
+// ThemeNames = alle bekannten Themes: eingebettete + Disk-Themes
+// (fuer den UI-Umschalter).
 func ThemeNames() []string {
-	out := make([]string, 0, len(themeAssets))
+	diskMu.RLock()
+	defer diskMu.RUnlock()
+	set := make(map[string]bool, len(themeAssets)+len(diskThemes))
 	for k := range themeAssets {
+		set[k] = true
+	}
+	for k := range diskThemes {
+		set[k] = true
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
 		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
 }
 
-// ValidTheme = Theme mit eigenem Artwork vorhanden.
+// ValidTheme = Theme bekannt (eingebettet ODER nachinstalliert).
 func ValidTheme(name string) bool {
-	_, ok := themeAssets[name]
+	_, _, ok := lookupTheme(name)
 	return ok
 }
 
 // ThemeLook = {Banner, Logo} fuer ein Theme — explizit in config.yaml
-// gesetzte Werte schlagen die Theme-Defaults; sonst Theme-Default.
+// gesetzte Werte schlagen die Theme-Defaults; sonst Theme-Default
+// (Disk-Theme schattet eingebettetes gleichen Namens).
 func (c *Config) ThemeLook(theme string) (banner, logo string) {
 	if theme == c.Web.Theme {
 		return c.Web.Banner, c.Web.Logo
 	}
-	if a, ok := themeAssets[theme]; ok {
-		banner, logo = a[0], a[1]
-	}
+	banner, logo, _ = lookupTheme(theme)
 	if !c.Web.bannerDefault {
 		banner = c.Web.Banner
 	}
@@ -128,6 +341,9 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("config.yaml: %w", err)
 	}
+	// Disk-Themes vor der Theme-Validierung einlesen (web.theme darf
+	// auch ein nachinstalliertes sein).
+	ScanThemes()
 	// Defaults
 	if c.Query.Port == 0 {
 		c.Query.Port = 10022
@@ -156,21 +372,17 @@ func Load(path string) (*Config, error) {
 	if c.Web.ThemeCSS == "" {
 		c.Web.ThemeCSS = "/static/style.css"
 	}
-	switch c.Web.Theme {
-	case "horde", "alliance", "fel", "wotlk", "pandaria",
-		"diablo", "xmas":
-	default:
+	if !ValidTheme(c.Web.Theme) {
 		c.Web.Theme = "wow"
 	}
-	// Theme-Defaults: echte pbWoW3-Childstyle-Assets (GPL,
-	// avatharbe/PBWoW3style) je Theme; unbekannte Themes bekommen
-	// das prozedurale SVG-Banner.
+	// Theme-Defaults: pbWoW3-Childstyle-Artwork (GPL) bzw. Disk-Theme-
+	// Dateien; unbekannte Themes bekommen das prozedurale SVG-Banner.
 	if c.Web.Banner == "" {
-		if a, ok := themeAssets[c.Web.Theme]; ok {
-			c.Web.Banner = a[0]
+		if banner, logo, ok := lookupTheme(c.Web.Theme); ok {
+			c.Web.Banner = banner
 			c.Web.bannerDefault = true
 			if c.Web.Logo == "" {
-				c.Web.Logo = a[1]
+				c.Web.Logo = logo
 				c.Web.logoDefault = true
 			}
 		} else {
@@ -220,12 +432,12 @@ func (c *Config) ApplySetting(key, val string) {
 		if ValidTheme(val) {
 			c.Web.Theme = val
 			// Asset-Defaults ans neue Theme anpassen
-			if a, ok := themeAssets[val]; ok {
+			if banner, logo, ok := lookupTheme(val); ok {
 				if c.Web.bannerDefault {
-					c.Web.Banner = a[0]
+					c.Web.Banner = banner
 				}
 				if c.Web.logoDefault {
-					c.Web.Logo = a[1]
+					c.Web.Logo = logo
 				}
 			} else if c.Web.bannerDefault {
 				c.Web.Banner = "/static/banner-" + val + ".svg"
@@ -239,8 +451,8 @@ func (c *Config) ApplySetting(key, val string) {
 		if val == "" {
 			// "" = Theme-Default-Modus wiederherstellen
 			c.Web.bannerDefault = true
-			if a, ok := themeAssets[c.Web.Theme]; ok {
-				c.Web.Banner = a[0]
+			if banner, _, ok := lookupTheme(c.Web.Theme); ok {
+				c.Web.Banner = banner
 			} else {
 				c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
 			}
@@ -254,8 +466,8 @@ func (c *Config) ApplySetting(key, val string) {
 	case "web.logo":
 		if val == "" {
 			c.Web.logoDefault = true
-			if a, ok := themeAssets[c.Web.Theme]; ok {
-				c.Web.Logo = a[1]
+			if _, logo, ok := lookupTheme(c.Web.Theme); ok {
+				c.Web.Logo = logo
 			} else {
 				c.Web.Logo = ""
 			}

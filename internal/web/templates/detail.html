@@ -13,7 +13,7 @@
 <p><b>{{.Tr "ui.d.start"}}</b> {{.StartStr}} · <b>{{.Tr "ui.d.dur"}}</b> {{.DurationMin}} min
 {{if .MaxAttendees}} · <b>{{.Tr "ui.d.limit"}}</b> {{.Yes}}/{{.MaxAttendees}}{{end}}
 {{if .Approve}} · <b>{{.Tr "ui.d.approve"}}</b>{{end}}
-{{if ne .State "open"}} · <b>{{.Tr "ui.d.status"}}</b> {{.Tr (printf "ui.state.%s" .State)}}{{end}}</p>
+{{if ne .State "open"}} · <b>{{.Tr "ui.d.status"}}</b> {{.Tr (printf "ui.state.%s" .State)}}{{end}} · <a href="/e/{{.ID}}/ics">📅 .ics</a></p>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{if .ChannelName}}<p><b>{{.Tr "ui.d.channel"}}</b> {{.ChannelName}}{{end}}
 

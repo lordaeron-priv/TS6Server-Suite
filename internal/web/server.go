@@ -193,6 +193,8 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /day", s.day)
 	mux.HandleFunc("GET /stats", s.stats)
 	mux.HandleFunc("GET /e/{id}", s.detail)
+	mux.HandleFunc("GET /e/{id}/ics", s.icsEvent)
+	mux.HandleFunc("GET /cal.ics", s.icsFeed)
 	mux.HandleFunc("POST /e/{id}/rsvp", s.rsvp)
 	mux.HandleFunc("POST /e/{id}/moderate", s.gated(s.moderate))
 	mux.HandleFunc("GET /auth", s.auth)
@@ -1104,5 +1106,107 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 func (s *Server) changed() {
 	if s.OnChange != nil {
 		go s.OnChange()
+	}
+}
+
+// ---------- iCal-Export (RFC 5545) ----------
+
+// icsFeed = abonnierbarer Kalender-Feed (oeffentlich, wie die UI).
+// Enthaelt offene + abgesagte Events der letzten 30 Tage — abgesagte
+// als STATUS:CANCELLED, damit Clients sie aus der Ansicht entfernen.
+func (s *Server) icsFeed(w http.ResponseWriter, r *http.Request) {
+	from := time.Now().Add(-30 * 24 * time.Hour).Unix()
+	evs, err := s.st.ListEvents(from, true)
+	if err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	s.writeICS(w, r, evs)
+}
+
+// icsEvent = .ics-Download eines einzelnen Events.
+func (s *Server) icsEvent(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	e, err := s.st.GetEvent(id)
+	if err != nil || e == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.writeICS(w, r, []store.Event{*e})
+}
+
+// writeICS serialisiert Events als VCALENDAR (UTC-Zeiten).
+func (s *Server) writeICS(w http.ResponseWriter, r *http.Request,
+	evs []store.Event) {
+	host := "raidcal"
+	base := strings.TrimRight(s.cfg.Web.PublicURL, "/")
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		host = u.Hostname()
+	} else {
+		base = "http://" + r.Host
+	}
+	var b strings.Builder
+	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"PRODID:-//raidcal//RaidKalender//DE\r\nCALSCALE:GREGORIAN\r\n")
+	icsProp(&b, "X-WR-CALNAME", icsEsc(s.cfg.Bot.Name))
+	dtstamp := time.Now().UTC().Format("20060102T150405Z")
+	for _, e := range evs {
+		b.WriteString("BEGIN:VEVENT\r\n")
+		icsProp(&b, "UID", fmt.Sprintf("event-%d@%s", e.ID, host))
+		b.WriteString("DTSTAMP:" + dtstamp + "\r\n")
+		b.WriteString("DTSTART:" + time.Unix(e.StartTS, 0).UTC().
+			Format("20060102T150405Z") + "\r\n")
+		b.WriteString("DTEND:" + time.Unix(e.StartTS, 0).UTC().
+			Add(time.Duration(e.DurationMin)*time.Minute).
+			Format("20060102T150405Z") + "\r\n")
+		icsProp(&b, "SUMMARY", icsEsc(e.Title))
+		link := fmt.Sprintf("%s/e/%d", base, e.ID)
+		desc := e.Description
+		if desc != "" {
+			desc += "\n\n"
+		}
+		icsProp(&b, "DESCRIPTION", icsEsc(desc+link))
+		b.WriteString("URL:" + link + "\r\n")
+		if e.State == "cancelled" {
+			b.WriteString("STATUS:CANCELLED\r\n")
+		} else {
+			b.WriteString("STATUS:CONFIRMED\r\n")
+		}
+		b.WriteString("END:VEVENT\r\n")
+	}
+	b.WriteString("END:VCALENDAR\r\n")
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Write([]byte(b.String()))
+}
+
+// icsEsc escaped Text-Werte (RFC 5545 §3.3.11: \ ; , LF).
+func icsEsc(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, ";", "\\;")
+	s = strings.ReplaceAll(s, ",", "\\,")
+	s = strings.ReplaceAll(s, "\r\n", "\\n")
+	s = strings.ReplaceAll(s, "\n", "\\n")
+	return s
+}
+
+// icsProp schreibt eine Content-Zeile gefoldet auf ≤75 Oktette
+// (RFC 5545 §3.1: Fortsetzungszeilen beginnen mit Space).
+// Schneidet nicht mitten in einer UTF-8-Sequenz.
+func icsProp(b *strings.Builder, name, val string) {
+	line := name + ":" + val
+	for len(line) > 0 {
+		cut := len(line)
+		if cut > 75 {
+			cut = 75
+			for (line[cut] & 0xC0) == 0x80 {
+				cut--
+			}
+		}
+		b.WriteString(line[:cut] + "\r\n")
+		rest := line[cut:]
+		if rest == "" {
+			break
+		}
+		line = " " + rest
 	}
 }

@@ -40,6 +40,21 @@
   </select></label>
   <label>× <input type="number" name="repeat_count" value="8" min="2" max="12"> {{.Tr "ui.f.times"}}</label>
   <label>{{.Tr "ui.f.channel"}} <input name="channel_name" placeholder="{{.Tr "ui.f.chph"}}"></label>
+  <fieldset class="srbox"><legend>📋 {{.Tr "ui.f.sr"}}</legend>
+    {{if .SRGroups}}<label>{{.Tr "ui.f.sr_new"}} <select name="softres_instance">
+      <option value="">{{.Tr "ui.f.sr_none"}}</option>
+      {{range .SRGroups}}<optgroup label="{{.Label}}">
+        {{range .Items}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </optgroup>{{end}}
+    </select></label>
+    <label>{{.Tr "ui.f.sr_faction"}} <select name="softres_faction">
+      <option value="alliance">{{.Tr "fac.alliance"}}</option>
+      <option value="horde">{{.Tr "fac.horde"}}</option>
+    </select></label>
+    <label>{{.Tr "ui.f.sr_limit"}} <input type="number" name="softres_limit" value="2" min="1" max="10"></label>
+    {{end}}
+    <label>{{.Tr "ui.f.sr_url"}} <input name="softres_url" placeholder="https://softres.it/raid/…"></label>
+  </fieldset>
   <label><input type="checkbox" name="temp_channel" id="tcbox" checked> {{.Tr "ui.f.tc_new"}}</label>
   <label><input type="checkbox" name="approve"> {{.Tr "ui.f.approve"}}</label>
   <label>{{.Tr "ui.f.desc"}} <textarea name="description"></textarea></label>

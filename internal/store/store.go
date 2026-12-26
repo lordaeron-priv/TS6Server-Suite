@@ -33,6 +33,8 @@ type Event struct {
 	State        string // open|cancelled
 	SeriesID     int64  // 0 = Einzel-Event, sonst ID des Serien-Roots
 	SeriesIdx    int    // 0-basierter Index innerhalb der Serie
+	SoftresID    string // softres.it-Raid-ID ("" = kein Sheet verknuepft)
+	SoftresAdmin string // admin_token, nur bei RC-erstellten Sheets
 }
 
 // RSVP = eine Zusage/Absage.
@@ -186,12 +188,13 @@ func (s *Store) CreateEvent(e *Event) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO events
 		(title,description,type,icon,start_ts,duration_min,channel_name,
 		 temp_channel,max_attendees,approve,created_by,created_ts,
-		 remind_min,state,series_id,series_idx)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 remind_min,state,series_id,series_idx,softres_id,softres_admin)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.Title, e.Description, orDefault(e.Type, "raid"), e.Icon,
 		e.StartTS, e.DurationMin, e.ChannelName, b2i(e.TempChannel),
 		e.MaxAttendees, b2i(e.Approve), e.CreatedBy, e.CreatedTS,
-		e.RemindMin, "open", e.SeriesID, e.SeriesIdx)
+		e.RemindMin, "open", e.SeriesID, e.SeriesIdx,
+		e.SoftresID, e.SoftresAdmin)
 	if err != nil {
 		return 0, err
 	}
@@ -229,6 +232,21 @@ func (s *Store) CreateSeries(e *Event, everyDays, count int) (int64, error) {
 func (s *Store) CancelSeries(seriesID int64) error {
 	_, err := s.db.Exec(`UPDATE events SET state='cancelled'
 		WHERE series_id=? AND state='open'`, seriesID)
+	return err
+}
+
+// SeriesEvents liefert alle Mitglieder einer Serie (Root inklusive,
+// nach Datum sortiert) — z.B. um pro Termin ein Softres-Sheet anzulegen.
+func (s *Store) SeriesEvents(seriesID int64) ([]Event, error) {
+	return s.queryEvents(`SELECT `+evCols+` FROM events
+		WHERE series_id=? ORDER BY start_ts`, seriesID)
+}
+
+// SetSoftres verknuepft ein Event mit einem softres.it-Raid.
+func (s *Store) SetSoftres(eventID int64, srID, adminToken string) error {
+	_, err := s.db.Exec(`UPDATE events SET
+		softres_id=?, softres_admin=? WHERE id=?`,
+		srID, adminToken, eventID)
 	return err
 }
 
@@ -369,7 +387,7 @@ func (s *Store) UpdateEvent(e *Event) error {
 const evCols = `id,title,description,type,icon,start_ts,duration_min,
 	channel_name,temp_channel,channel_cid,max_attendees,approve,
 	created_by,created_ts,remind_min,reminded,poked,state,
-	series_id,series_idx`
+	series_id,series_idx,softres_id,softres_admin`
 
 // GetEvent laedt ein Event.
 func (s *Store) GetEvent(id int64) (*Event, error) {
@@ -771,7 +789,7 @@ func scanEvent(row scanner) (*Event, error) {
 		&e.StartTS, &e.DurationMin, &e.ChannelName, &tc,
 		&e.ChannelCid, &e.MaxAttendees, &ap, &e.CreatedBy,
 		&e.CreatedTS, &e.RemindMin, &rem, &pk, &e.State,
-		&e.SeriesID, &e.SeriesIdx)
+		&e.SeriesID, &e.SeriesIdx, &e.SoftresID, &e.SoftresAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -829,7 +847,9 @@ CREATE TABLE IF NOT EXISTS events (
   poked INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'open',
   series_id INTEGER NOT NULL DEFAULT 0,
-  series_idx INTEGER NOT NULL DEFAULT 0
+  series_idx INTEGER NOT NULL DEFAULT 0,
+  softres_id TEXT NOT NULL DEFAULT '',
+  softres_admin TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS rsvps (
   event_id INTEGER NOT NULL,
@@ -903,4 +923,6 @@ var migrations = []string{
 	`ALTER TABLE events ADD COLUMN series_id INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN series_idx INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE rsvps ADD COLUMN class TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE events ADD COLUMN softres_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE events ADD COLUMN softres_admin TEXT NOT NULL DEFAULT ''`,
 }

@@ -8,6 +8,7 @@ package web
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +30,7 @@ import (
 	"github.com/lordaeron-priv/ts6-calbot/internal/cal"
 	"github.com/lordaeron-priv/ts6-calbot/internal/config"
 	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
+	"github.com/lordaeron-priv/ts6-calbot/internal/softres"
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
 )
 
@@ -68,6 +71,17 @@ type Server struct {
 	sessions map[string]session
 	flashes  map[string]string // session-cookie → einmalige Anzeige
 	OnChange func()            // Sync-Trigger
+
+	sr       *softres.Client
+	srMu     sync.Mutex
+	srInst   []softres.Instance // Instanz-Katalog (1h-Cache)
+	srInstAt time.Time
+	srCount  map[string]srCnt // softres-id → Reserve-Stand (60s-Cache)
+}
+
+type srCnt struct {
+	n  int
+	at time.Time
 }
 
 func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
@@ -82,7 +96,8 @@ func New(cfg *config.Config, st *store.Store, bot TokenRedeemer,
 	}
 	s := &Server{cfg: cfg, yaml: *cfg, st: st, bot: bot, log: log, tpl: tpl,
 		lang: cfg.Bot.Lang, sessions: map[string]session{},
-		flashes: map[string]string{}}
+		flashes: map[string]string{}, sr: softres.New(),
+		srCount: map[string]srCnt{}}
 	// DB-Overlay ueber config.yaml anwenden
 	if ov, err := st.AllSettings(); err != nil {
 		log.Error("settings overlay", "err", err)
@@ -839,13 +854,20 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		vm
 		eventVM
 		CanUncancel bool
+		SRLink      string // softres.it-Raid-URL ("" = nicht verknuepft)
+		SRCount     int    // live-Stand der Reservierungen
+		SRCountOK   bool
 	}{s.baseVM(r), s.toVM(*e, se),
 		e.State == "cancelled" &&
-			(se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs))}
+			(se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs)), "", 0, false}
 	m.LoggedIn = se.cldbid != "" || se.admin
 	m.CanEdit = se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs) ||
 		(e.CreatedBy != "" && e.CreatedBy == se.cldbid)
 	m.CanPlan = se.admin || s.cfg.IsPlanner(se.cldbid, se.sgs)
+	if e.SoftresID != "" {
+		m.SRLink = softres.URL(e.SoftresID)
+		m.SRCount, m.SRCountOK = s.srReserves(r.Context(), e.SoftresID)
+	}
 	s.render(w, "detail.html", m)
 }
 
@@ -855,7 +877,7 @@ type pollOptVM struct {
 	ID    int64
 	Start string
 	Local string // datetime-local-Wert fuer /new-Prefill
-	TS    int64 // Unix — <time data-ts> (Browser-Zone)
+	TS    int64  // Unix — <time data-ts> (Browser-Zone)
 	Count int
 	Names string
 	Mine  bool
@@ -1243,14 +1265,18 @@ func (s *Server) banDel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
 	m := struct {
 		vm
-		FTitle string // Prefill (Poll→Event-Uebergang)
-		FStart string
+		FTitle   string // Prefill (Poll→Event-Uebergang)
+		FStart   string
+		SRGroups []srGroup // softres.it-Instanzkatalog (leer bei API-Ausfall)
 	}{vm: s.baseVM(r)}
 	m.FTitle = strings.TrimSpace(r.URL.Query().Get("title"))
 	if t, err := time.ParseInLocation("2006-01-02T15:04",
 		r.URL.Query().Get("start"), time.Local); err == nil {
 		m.FStart = t.Format("2006-01-02T15:04")
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	m.SRGroups = srGroups(s.srInstances(ctx))
+	cancel()
 	s.render(w, "form.html", m)
 }
 
@@ -1271,9 +1297,39 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 	} else {
 		count = min(max(count, 2), 12)
 	}
-	if _, err := s.st.CreateSeries(e, every, count); err != nil {
+	// Softres-Validierung vor dem Anlegen: gewaehlte Instanz muss im
+	// Katalog sein (dann ist auch Fraktion Pflicht); ein gepasteter
+	// Link muss eine ID enthalten. Instanz-Create hat Vorrang vor Paste.
+	srInstID, _ := strconv.Atoi(r.FormValue("softres_instance"))
+	srLink := softres.ParseID(r.FormValue("softres_url"))
+	srFaction := r.FormValue("softres_faction")
+	if srInstID > 0 {
+		if s.srEdition(r.Context(), srInstID) == "" ||
+			(srFaction != "alliance" && srFaction != "horde") {
+			s.err(w, r, "err.invalid", http.StatusBadRequest)
+			return
+		}
+	} else if strings.TrimSpace(r.FormValue("softres_url")) != "" && srLink == "" {
+		s.err(w, r, "err.softres", http.StatusBadRequest)
+		return
+	}
+	id, err := s.st.CreateSeries(e, every, count)
+	if err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
+	}
+	// Softres anbinden: neues Sheet pro Termin bzw. den gepasteten Link.
+	// API-Fehler brechen die Erstellung nicht ab — Link laesst sich
+	// nachtraeglich ueber Edit setzen.
+	if srInstID > 0 || srLink != "" {
+		targets := []store.Event{{ID: id, Title: e.Title, StartTS: e.StartTS}}
+		if every > 0 {
+			if evs, err := s.st.SeriesEvents(id); err == nil && len(evs) > 0 {
+				targets = evs
+			}
+		}
+		s.attachSoftres(r.Context(), targets, srInstID, srLink,
+			srFaction, r.FormValue("softres_limit"))
 	}
 	s.changed()
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -1295,6 +1351,20 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.formEvent(r, old); !ok {
 		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
+	}
+	// Softres-Link nachtraeglich setzen (Paste) oder leer = loesen.
+	// Neue Sheets werden nur ueber /new angelegt.
+	if _, has := r.PostForm["softres_url"]; has {
+		v := strings.TrimSpace(r.FormValue("softres_url"))
+		switch {
+		case v == "":
+			s.st.SetSoftres(old.ID, "", "")
+		case softres.ParseID(v) != "":
+			s.st.SetSoftres(old.ID, softres.ParseID(v), "")
+		default:
+			s.err(w, r, "err.softres", http.StatusBadRequest)
+			return
+		}
 	}
 	if err := s.st.UpdateEvent(old); err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
@@ -1388,6 +1458,163 @@ func (s *Server) changed() {
 	}
 }
 
+// ---------- softres.it-Integration ----------
+
+// srInstances liefert den softres.it-Instanzkatalog (1h gecached).
+// Bei API-Fehler kommt der alte Cache bzw. nil zurueck.
+func (s *Server) srInstances(ctx context.Context) []softres.Instance {
+	s.srMu.Lock()
+	fresh := s.srInst != nil && time.Since(s.srInstAt) < time.Hour
+	inst := s.srInst
+	s.srMu.Unlock()
+	if fresh {
+		return inst
+	}
+	got, err := s.sr.Instances(ctx)
+	if err != nil {
+		s.log.Warn("softres instances", "err", err)
+		return inst
+	}
+	s.srMu.Lock()
+	s.srInst, s.srInstAt = got, time.Now()
+	s.srMu.Unlock()
+	return got
+}
+
+// srEdition loest eine Instanz-ID aus dem Katalog auf ihre Edition auf
+// ("" = unbekannte ID).
+func (s *Server) srEdition(ctx context.Context, id int) string {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	for _, in := range s.srInstances(ctx) {
+		if in.ID == id {
+			return in.Edition
+		}
+	}
+	return ""
+}
+
+// srReserves liest den Reserve-Stand eines Raids (60s-Cache pro ID).
+func (s *Server) srReserves(ctx context.Context, srID string) (int, bool) {
+	s.srMu.Lock()
+	if c, ok := s.srCount[srID]; ok && time.Since(c.at) < time.Minute {
+		n := c.n
+		s.srMu.Unlock()
+		return n, true
+	}
+	s.srMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	ri, err := s.sr.RaidInfo(ctx, srID)
+	if err != nil {
+		return 0, false
+	}
+	n := len(ri.Reserves)
+	s.srMu.Lock()
+	s.srCount[srID] = srCnt{n: n, at: time.Now()}
+	s.srMu.Unlock()
+	return n, true
+}
+
+// attachSoftres legt pro Event ein Softres-Sheet an (instID>0) oder
+// verknuepft alle mit dem gepasteten Link (linkID). Einzelne
+// Fehlschlaege werden geloggt und uebersprungen.
+func (s *Server) attachSoftres(ctx context.Context, evs []store.Event,
+	instID int, linkID, faction, limitStr string) {
+	limit, _ := strconv.Atoi(limitStr)
+	limit = min(max(limit, 1), 10)
+	ed := ""
+	if instID > 0 {
+		if ed = s.srEdition(ctx, instID); ed == "" {
+			return
+		}
+	}
+	for _, ev := range evs {
+		id, tok := linkID, ""
+		if id == "" {
+			cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			var err error
+			id, tok, err = s.sr.CreateRaid(cctx, softres.CreateOpts{
+				Name: ev.Title + " · " +
+					time.Unix(ev.StartTS, 0).Format("02.01."),
+				Edition: ed, InstanceIDs: []int{instID},
+				Faction: faction, ReserveLimit: limit, Notes: true})
+			cancel()
+			if err != nil {
+				s.log.Warn("softres create", "event", ev.ID, "err", err)
+				continue
+			}
+		}
+		if err := s.st.SetSoftres(ev.ID, id, tok); err != nil {
+			s.log.Warn("softres link", "event", ev.ID, "err", err)
+		}
+	}
+}
+
+// srGroup = eine Edition im Instanz-Select (optgroup).
+type srGroup struct {
+	Label string
+	Items []softres.Instance
+}
+
+var srEditionOrder = map[string]int{
+	"wotlk": 0, "classic": 1, "classic_sod": 2, "tbc": 3,
+	"cata": 4, "mop": 5, "forever": 6,
+}
+
+func srEditionLabel(ed string) string {
+	switch ed {
+	case "wotlk":
+		return "WotLK"
+	case "tbc":
+		return "TBC"
+	case "classic":
+		return "Classic Era"
+	case "classic_sod":
+		return "Classic SoD"
+	case "cata":
+		return "Cataclysm"
+	case "mop":
+		return "MoP"
+	case "forever":
+		return "WoW Forever"
+	}
+	return ed
+}
+
+// srGroups gruppiert den Katalog nach Edition (bekannte Editions
+// zuerst in srEditionOrder, Instanzen intern nach Name).
+func srGroups(inst []softres.Instance) []srGroup {
+	by := map[string][]softres.Instance{}
+	for _, in := range inst {
+		by[in.Edition] = append(by[in.Edition], in)
+	}
+	eds := make([]string, 0, len(by))
+	for ed := range by {
+		eds = append(eds, ed)
+	}
+	sort.Slice(eds, func(i, j int) bool {
+		oi, okI := srEditionOrder[eds[i]]
+		oj, okJ := srEditionOrder[eds[j]]
+		if !okI {
+			oi = 99
+		}
+		if !okJ {
+			oj = 99
+		}
+		return oi < oj
+	})
+	out := make([]srGroup, 0, len(eds))
+	for _, ed := range eds {
+		items := by[ed]
+		sort.Slice(items, func(i, j int) bool {
+			return items[i].Name < items[j].Name
+		})
+		out = append(out, srGroup{Label: srEditionLabel(ed), Items: items})
+	}
+	return out
+}
+
 // ---------- iCal-Export (RFC 5545) ----------
 
 // icsFeed = abonnierbarer Kalender-Feed (oeffentlich, wie die UI).
@@ -1441,6 +1668,9 @@ func (s *Server) writeICS(w http.ResponseWriter, r *http.Request,
 		icsProp(&b, "SUMMARY", icsEsc(e.Title))
 		link := fmt.Sprintf("%s/e/%d", base, e.ID)
 		desc := e.Description
+		if e.SoftresID != "" {
+			desc += "\n\nSoftres: " + softres.URL(e.SoftresID)
+		}
 		if desc != "" {
 			desc += "\n\n"
 		}

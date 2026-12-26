@@ -15,7 +15,7 @@
 <p><b>{{.Tr "ui.d.start"}}</b> <time data-ts="{{.StartTS}}">{{.StartStr}}</time> · <b>{{.Tr "ui.d.dur"}}</b> {{.DurationMin}} min
 {{if .MaxAttendees}} · <b>{{.Tr "ui.d.limit"}}</b> {{.Yes}}/{{.MaxAttendees}}{{end}}
 {{if .Approve}} · <b>{{.Tr "ui.d.approve"}}</b>{{end}}
-{{if ne .State "open"}} · <b>{{.Tr "ui.d.status"}}</b> {{.Tr (printf "ui.state.%s" .State)}}{{end}}{{if .SeriesID}} · 🔁 {{.Tr "ui.d.series" .SeriesNum}}{{end}} · <a href="/e/{{.ID}}/ics">📅 .ics</a></p>
+{{if ne .State "open"}} · <b>{{.Tr "ui.d.status"}}</b> {{.Tr (printf "ui.state.%s" .State)}}{{end}}{{if .SeriesID}} · 🔁 {{.Tr "ui.d.series" .SeriesNum}}{{end}} · <a href="/e/{{.ID}}/ics">📅 .ics</a>{{if .SRLink}} · <a href="{{.SRLink}}" rel="noopener">📋 Softres</a>{{if .SRCountOK}} ({{.SRCount}} {{.Tr "ui.d.srres"}}){{end}}{{end}}</p>
 {{if .Description}}<p>{{.Description}}</p>{{end}}
 {{if .ChannelName}}<p><b>{{.Tr "ui.d.channel"}}</b> {{.ChannelName}}{{end}}
 
@@ -115,6 +115,8 @@
   <label>{{.Tr "ui.f.remind"}} <input type="number" name="remind_min"
     value="{{.RemindMin}}" min="0"></label>
   <label>{{.Tr "ui.f.channel"}} <input name="channel_name" value="{{.ChannelName}}"></label>
+  <label>{{.Tr "ui.f.sr_link"}} <input name="softres_url"
+    value="{{if .SoftresID}}{{.SRLink}}{{end}}" placeholder="https://softres.it/raid/…"></label>
   <label><input type="checkbox" name="temp_channel"
     {{if .TempChannel}}checked{{end}}> {{.Tr "ui.f.tc"}}</label>
   <label><input type="checkbox" name="approve"

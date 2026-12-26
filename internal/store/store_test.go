@@ -58,6 +58,38 @@ func TestCreateSeriesSingle(t *testing.T) {
 	}
 }
 
+func TestSoftres(t *testing.T) {
+	s := tmpStore(t)
+	e := &Event{Title: "SR-Raid", StartTS: time.Now().Unix(),
+		DurationMin: 60, RemindMin: 15}
+	id, err := s.CreateSeries(e, 7, 3)
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+	// Link aufs Root setzen, Kinder bekommen eigene IDs.
+	if err := s.SetSoftres(id, "aaaaAAAA", "tok1"); err != nil {
+		t.Fatalf("SetSoftres: %v", err)
+	}
+	evs, err := s.SeriesEvents(id)
+	if err != nil || len(evs) != 3 {
+		t.Fatalf("SeriesEvents: n=%d err=%v", len(evs), err)
+	}
+	if evs[0].SoftresID != "aaaaAAAA" || evs[0].SoftresAdmin != "tok1" {
+		t.Fatalf("root softres: %q/%q", evs[0].SoftresID, evs[0].SoftresAdmin)
+	}
+	if evs[1].SoftresID != "" {
+		t.Fatalf("child erbte softres: %q", evs[1].SoftresID)
+	}
+	// Loeschen via leere Werte (Edit-Pfad).
+	if err := s.SetSoftres(id, "", ""); err != nil {
+		t.Fatalf("SetSoftres clear: %v", err)
+	}
+	ev, _ := s.GetEvent(id)
+	if ev.SoftresID != "" {
+		t.Fatalf("softres nicht geloescht: %q", ev.SoftresID)
+	}
+}
+
 func TestRSVPClass(t *testing.T) {
 	s := tmpStore(t)
 	e := &Event{Title: "R", StartTS: time.Now().Unix(), DurationMin: 60}

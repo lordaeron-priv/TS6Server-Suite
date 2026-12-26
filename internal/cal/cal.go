@@ -63,6 +63,9 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	if e.MaxAttendees > 0 {
 		sb.WriteString(fmt.Sprintf(" [Limit %d]", e.MaxAttendees))
 	}
+	if e.SoftresID != "" {
+		sb.WriteString("\n📋 SR: https://softres.it/raid/" + e.SoftresID)
+	}
 	var yes, standby, pending, no, maybe, denied []string
 	for _, r := range rsvps {
 		s := r.Name + roleTag(r.Role, r.Class)

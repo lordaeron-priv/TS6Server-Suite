@@ -6,6 +6,7 @@
 <title>{{.Date}} — {{.Tr "ui.brand"}}</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">
 {{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
+<script src="/static/localtime.js" defer></script>
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Date}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details>{{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}</nav></header>
@@ -21,7 +22,7 @@
   <tr class="{{if ne .State "open"}}cancelled{{end}}">
     <td><span class="badge">{{typeImg .Type}} {{$.Tr (printf "type.%s" .Type)}}</span></td>
     <td><a href="/e/{{.ID}}">{{.Title}}</a></td>
-    <td>{{.StartStr}}</td>
+    <td><time data-ts="{{.StartTS}}">{{.StartStr}}</time></td>
     <td>{{.DurationMin}} min</td>
     <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
     <td>{{if .MyState}}{{$.Tr (printf "ui.state.%s" .MyState)}}{{end}}</td>

@@ -728,6 +728,7 @@ type cellEvent struct {
 	Icon   string
 	Title  string
 	Time   string
+	TS     int64 // Unix — <time data-ts> (Browser-Zone)
 	Series bool
 }
 
@@ -753,6 +754,7 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 		byDay[d] = append(byDay[d], cellEvent{
 			ID: e.ID, Icon: eicon(e), Title: e.Title,
 			Time:   time.Unix(e.StartTS, 0).Format("15:04"),
+			TS:     e.StartTS,
 			Series: e.SeriesID > 0})
 	}
 
@@ -845,6 +847,7 @@ type pollOptVM struct {
 	ID    int64
 	Start string
 	Local string // datetime-local-Wert fuer /new-Prefill
+	TS    int64 // Unix — <time data-ts> (Browser-Zone)
 	Count int
 	Names string
 	Mine  bool
@@ -885,7 +888,7 @@ func (s *Server) polls(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, o := range opts {
-			ov := pollOptVM{ID: o.ID,
+			ov := pollOptVM{ID: o.ID, TS: o.StartTS,
 				Start: time.Unix(o.StartTS, 0).Format("02.01. 15:04"),
 				Local: time.Unix(o.StartTS, 0).Format("2006-01-02T15:04")}
 			var names []string
@@ -1001,6 +1004,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		Title    string
 		Date     string
+		TS       int64 // Unix — <time data-ts> (Browser-Zone)
 		SignedUp int
 		Attended int
 		Pct      int
@@ -1017,6 +1021,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 		m.Rows = append(m.Rows, row{
 			Title:    rr.Event.Title,
 			Date:     time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
+			TS:       rr.Event.StartTS,
 			SignedUp: rr.SignedUp, Attended: rr.Attended, Pct: pct})
 	}
 	s.render(w, "stats.html", m)

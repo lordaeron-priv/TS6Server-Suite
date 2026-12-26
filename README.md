@@ -4,6 +4,10 @@ Raid/event calendar bot for **TeamSpeak 6** — a standalone Go service
 built purely on the **ServerQuery interface** (SSH :10022). No plugin,
 no client patching, no server modification.
 
+A **self-hosted alternative to Discord raid schedulers** (Raid-Helper,
+sesh, …) for guilds and communities that moved to TeamSpeak — all data
+stays on your own host, no accounts, no premium tier.
+
 🇩🇪 [Deutsche Version](README.de.md)
 
 ![RaidKalender — month view (fel theme)](docs/screenshot.png)

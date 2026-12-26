@@ -48,7 +48,7 @@ type Config struct {
 		// Pfad zum Stylesheet unter /static (alternatives Theme
 		// moeglich, z.B. "/static/style-smf.css")
 		ThemeCSS string `yaml:"theme_css"`
-		// Farb-Variante: wow|horde|alliance|fel|wotlk|legion|pandaria|
+		// Farb-Variante: wow|horde|alliance|fel|wotlk|pandaria|
 		// diablo|xmas (WoW-DK/pbWoW-Vorbild: Fraktions-/Addon-Paletten)
 		Theme string `yaml:"theme"`
 		// Optionales Header-Artwork (Pfad unter /static, z.B.
@@ -79,7 +79,6 @@ var themeAssets = map[string][2]string{
 	"alliance": {"/static/bg-alliance.jpg", "/static/logo-alliance.png"},
 	"fel":      {"/static/bg-fel.jpg", "/static/logo-fel.png"},
 	"wotlk":    {"/static/bg-wotlk.jpg", "/static/logo-wotlk.png"},
-	"legion":   {"/static/bg-legion.jpg", "/static/logo-legion.png"},
 	"pandaria": {"/static/bg-pandaria.jpg", "/static/logo-pandaria.png"},
 	"diablo":   {"/static/bg-diablo.jpg", "/static/logo-diablo.png"},
 	"xmas":     {"/static/bg-xmas.jpg", "/static/logo-xmas.png"},
@@ -158,7 +157,7 @@ func Load(path string) (*Config, error) {
 		c.Web.ThemeCSS = "/static/style.css"
 	}
 	switch c.Web.Theme {
-	case "horde", "alliance", "fel", "wotlk", "legion", "pandaria",
+	case "horde", "alliance", "fel", "wotlk", "pandaria",
 		"diablo", "xmas":
 	default:
 		c.Web.Theme = "wow"

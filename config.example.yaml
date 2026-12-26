@@ -34,7 +34,7 @@ web:
   # LAN: "http://<ip>:8090" · oeffentlich: dyn-dns+Port-Forward
   public_url: ""
   # Farb-Variante (WoW-DK/pbWoW-Stil, je Theme eigenes Artwork):
-  # wow|horde|alliance|fel|wotlk|legion|pandaria|diablo|xmas
+  # wow|horde|alliance|fel|wotlk|pandaria|diablo|xmas
   theme: "wow"
   # Optionales Header-Artwork aus /static (eigenes Bild, z.B.
   # Gilden-/Raid-Screenshot): "/static/banner.jpg" — "" = Standard

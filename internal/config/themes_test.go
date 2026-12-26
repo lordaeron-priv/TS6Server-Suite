@@ -113,3 +113,33 @@ func TestInstallThemeZipNoCSS(t *testing.T) {
 		t.Fatalf("Name = %q, want fancy-theme", name)
 	}
 }
+
+// TestValidTheme — Regression: lookupTheme liefert (banner, logo, disk, ok);
+// ok wurde faelschlich als disk-Flag gelesen → eingebettete Themes galten
+// als unbekannt (Config-Fallback "wow", kein Artwork, Cookie-Verwurf).
+func TestValidTheme(t *testing.T) {
+	old := DataDir
+	DataDir = t.TempDir()
+	defer func() { DataDir = old; ScanThemes() }()
+
+	for _, emb := range []string{"wow", "fel", "horde", "xmas"} {
+		if !ValidTheme(emb) {
+			t.Errorf("eingebettetes Theme %q muss valide sein", emb)
+		}
+	}
+	if ValidTheme("gibtsnicht") {
+		t.Error("unbekanntes Theme darf nicht valide sein")
+	}
+	// Disk-Theme registrieren → valide
+	zr := mkZip(t, map[string]string{"theme.css": "body.d1{--bg:#000}"})
+	if _, err := InstallThemeZip(zr, "d1.zip"); err != nil {
+		t.Fatal(err)
+	}
+	ScanThemes() // wie der Upload-Handler nach dem Install
+	if !ValidTheme("d1") {
+		t.Error("Disk-Theme muss valide sein")
+	}
+	if !IsDiskTheme("d1") || IsDiskTheme("fel") {
+		t.Error("IsDiskTheme vertauscht disk/embed")
+	}
+}

@@ -154,16 +154,16 @@ func ScanThemes() {
 
 // lookupTheme = {Banner, Logo, isDisk} — Disk-Themes schatten
 // eingebettete gleichen Namens (Admin-Override gewinnt).
-func lookupTheme(name string) (banner, logo string, disk bool) {
+func lookupTheme(name string) (banner, logo string, disk, ok bool) {
 	diskMu.RLock()
 	defer diskMu.RUnlock()
-	if t, ok := diskThemes[name]; ok {
-		return t.Banner, t.Logo, true
+	if t, yes := diskThemes[name]; yes {
+		return t.Banner, t.Logo, true, true
 	}
-	if a, ok := themeAssets[name]; ok {
-		return a[0], a[1], false
+	if a, yes := themeAssets[name]; yes {
+		return a[0], a[1], false, true
 	}
-	return "", "", false
+	return "", "", false, false
 }
 
 // DiskThemeNames = Namen der nachinstallierten Themes (Admin-Liste).
@@ -310,7 +310,7 @@ func ThemeNames() []string {
 
 // ValidTheme = Theme bekannt (eingebettet ODER nachinstalliert).
 func ValidTheme(name string) bool {
-	_, _, ok := lookupTheme(name)
+	_, _, _, ok := lookupTheme(name)
 	return ok
 }
 
@@ -321,7 +321,7 @@ func (c *Config) ThemeLook(theme string) (banner, logo string) {
 	if theme == c.Web.Theme {
 		return c.Web.Banner, c.Web.Logo
 	}
-	banner, logo, _ = lookupTheme(theme)
+	banner, logo, _, _ = lookupTheme(theme)
 	if !c.Web.bannerDefault {
 		banner = c.Web.Banner
 	}
@@ -378,7 +378,7 @@ func Load(path string) (*Config, error) {
 	// Theme-Defaults: pbWoW3-Childstyle-Artwork (GPL) bzw. Disk-Theme-
 	// Dateien; unbekannte Themes bekommen das prozedurale SVG-Banner.
 	if c.Web.Banner == "" {
-		if banner, logo, ok := lookupTheme(c.Web.Theme); ok {
+		if banner, logo, _, ok := lookupTheme(c.Web.Theme); ok {
 			c.Web.Banner = banner
 			c.Web.bannerDefault = true
 			if c.Web.Logo == "" {
@@ -432,7 +432,7 @@ func (c *Config) ApplySetting(key, val string) {
 		if ValidTheme(val) {
 			c.Web.Theme = val
 			// Asset-Defaults ans neue Theme anpassen
-			if banner, logo, ok := lookupTheme(val); ok {
+			if banner, logo, _, ok := lookupTheme(val); ok {
 				if c.Web.bannerDefault {
 					c.Web.Banner = banner
 				}
@@ -451,7 +451,7 @@ func (c *Config) ApplySetting(key, val string) {
 		if val == "" {
 			// "" = Theme-Default-Modus wiederherstellen
 			c.Web.bannerDefault = true
-			if banner, _, ok := lookupTheme(c.Web.Theme); ok {
+			if banner, _, _, ok := lookupTheme(c.Web.Theme); ok {
 				c.Web.Banner = banner
 			} else {
 				c.Web.Banner = "/static/banner-" + c.Web.Theme + ".svg"
@@ -466,7 +466,7 @@ func (c *Config) ApplySetting(key, val string) {
 	case "web.logo":
 		if val == "" {
 			c.Web.logoDefault = true
-			if _, logo, ok := lookupTheme(c.Web.Theme); ok {
+			if _, logo, _, ok := lookupTheme(c.Web.Theme); ok {
 				c.Web.Logo = logo
 			} else {
 				c.Web.Logo = ""

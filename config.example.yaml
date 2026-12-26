@@ -1,58 +1,58 @@
-# raidcal — Konfiguration
-# Kopieren nach config.yaml und anpassen. config.yaml ist gitignored
-# (enthaelt Secrets!).
+# raidcal — configuration
+# Copy to config.yaml and adjust. config.yaml is gitignored
+# (contains secrets!).
 
 query:
   host: "your-ts6-server.example.com"
-  port: 10022                    # SSH-ServerQuery
+  port: 10022                    # SSH ServerQuery
   user: "serveradmin"
   password: "CHANGE-ME"
-  sid: 1                         # virtueller Server
-  # Host-Key-Pinning (SHA256). Leer = Fingerprint wird beim ersten
-  # Connect geloggt → hier eintragen (TOFU).
+  sid: 1                         # virtual server id
+  # Host-key pinning (SHA256). Empty = fingerprint is logged on
+  # first connect → paste it here (TOFU).
   hostkey_sha256: ""
-  throttle_ms: 120               # Mindestabstand Kommandos (Anti-Flood)
+  throttle_ms: 120               # min. delay between commands (anti-flood)
 
 bot:
-  name: "RaidKalender"                # sichtbarer Name des Query-Clients
-  lang: "de"                     # de|en — Kataloge erweiterbar
+  name: "RaidKalender"           # visible name of the query client
+  lang: "de"                     # de|en — catalogs are extensible
 
 calendar:
-  channel_name: "📅 Kalender"    # Anzeige-Channel ("" = aus)
+  channel_name: "📅 Kalender"    # display channel ("" = off)
   channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"
-  # Rechte kommen aus TS-Servergruppen ("sg:N") oder cldbids:
-  admins:                        # Vollzugriff (Hoster)
+  # Rights come from TS server groups ("sg:N") or cldbids:
+  admins:                        # full access (hoster)
     # - "sg:6"
     # - "42"
-  planners:                      # Events anlegen + eigene verwalten (Gilde)
+  planners:                      # create events + manage own (guild)
     # - "sg:21"
 
 web:
-  listen: ":8090"                # "" = Web-UI aus
-  admin_token: "CHANGE-ME"       # Admin-Login (Hoster)
-  # URL unter der die UI fuer USER erreichbar ist — !kalender-Link.
-  # LAN: "http://<ip>:8090" · oeffentlich: dyn-dns+Port-Forward
+  listen: ":8090"                # "" = web UI off
+  admin_token: "CHANGE-ME"       # admin login (hoster)
+  # URL under which the UI is reachable for USERS — !kalender link.
+  # LAN: "http://<ip>:8090" · public: dyn-dns + port forward
   public_url: ""
-  # Farb-Variante (WoW-DK/pbWoW-Stil, je Theme eigenes Artwork):
+  # Color variant (WoW/DK/pbWoW style, own artwork per theme):
   # wow|horde|alliance|fel|wotlk|pandaria|diablo|xmas
-  # + nachinstallierte Disk-Themes aus data/themes/<name>/ (Admin-Center
-  #   → Themes: Zip mit theme.css [Pflicht] + optional bg.*/logo.*).
+  # + installed disk themes from data/themes/<name>/ (admin center
+  #   → Themes: zip with theme.css [required] + optional bg.*/logo.*).
   theme: "wow"
-  # Optionales Header-Artwork aus /static (eigenes Bild, z.B.
-  # Gilden-/Raid-Screenshot): "/static/banner.jpg" — "" = Standard
-  # des gewaehlten Themes, "none" = ohne Artwork
+  # Optional header artwork from /static (own image, e.g.
+  # guild/raid screenshot): "/static/banner.jpg" — "" = selected
+  # theme's default, "none" = no artwork
   banner: ""
-  # Optionales Logo neben dem Titel: "/static/logo.png" — "" = Theme-Default
+  # Optional logo next to the title: "/static/logo.png" — "" = theme default
   logo: ""
-  # Alternatives Stylesheet: "/static/style-smf.css" — "" = Standard
+  # Alternative stylesheet: "/static/style-smf.css" — "" = default
   theme_css: ""
 
 remind:
-  default_min: 15                # Standard-Erinnerung vor Start
-  tick_sec: 30                   # Scheduler-Intervall
+  default_min: 15                # default reminder before start
+  tick_sec: 30                   # scheduler interval
 
-db_path: "raidcal.db"            # SQLite-Datei
+db_path: "raidcal.db"            # SQLite file
 
-# Laufzeit-Daten relativ zum Arbeitsverzeichnis (nicht konfigurierbar):
-#   data/themes/<name>/  nachinstallierte Themes (theme.css + bg.* + logo.*)
-#   data/icons/          eigene Event-Icons (<name>.jpg, kein Rebuild nötig)
+# Runtime data relative to the working directory (not configurable):
+#   data/themes/<name>/  installed themes (theme.css + bg.* + logo.*)
+#   data/icons/          custom event icons (<name>.jpg, no rebuild needed)

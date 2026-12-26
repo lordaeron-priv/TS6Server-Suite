@@ -58,6 +58,42 @@ func TestCreateSeriesSingle(t *testing.T) {
 	}
 }
 
+func TestRSVPClass(t *testing.T) {
+	s := tmpStore(t)
+	e := &Event{Title: "R", StartTS: time.Now().Unix(), DurationMin: 60}
+	id, err := s.CreateSeries(e, 0, 0)
+	if err != nil {
+		t.Fatalf("CreateSeries: %v", err)
+	}
+	// mit Klasse anmelden
+	if err := s.SetRSVP(&RSVP{EventID: id, Cldbid: "7", Name: "N",
+		State: "yes", Role: "heal", Class: "priest", Status: "confirmed",
+		UpdatedTS: time.Now().Unix()}); err != nil {
+		t.Fatalf("SetRSVP: %v", err)
+	}
+	r, err := s.GetRSVP(id, "7")
+	if err != nil || r == nil {
+		t.Fatalf("GetRSVP: %v", err)
+	}
+	if r.Class != "priest" {
+		t.Fatalf("Class = %q, want priest", r.Class)
+	}
+	// Klasse beim Re-RSVP aendern (Upsert)
+	if err := s.SetRSVP(&RSVP{EventID: id, Cldbid: "7", Name: "N",
+		State: "yes", Role: "dps", Class: "mage", Status: "confirmed",
+		UpdatedTS: time.Now().Unix()}); err != nil {
+		t.Fatalf("SetRSVP2: %v", err)
+	}
+	r, _ = s.GetRSVP(id, "7")
+	if r.Class != "mage" || r.Role != "dps" {
+		t.Fatalf("nach Upsert: %s/%s", r.Class, r.Role)
+	}
+	list, _ := s.ListRSVPs(id)
+	if len(list) != 1 || list[0].Class != "mage" {
+		t.Fatalf("ListRSVPs: %+v", list)
+	}
+}
+
 func TestCancelSeries(t *testing.T) {
 	s := tmpStore(t)
 	e := &Event{Title: "S", StartTS: time.Now().Unix(), DurationMin: 60}

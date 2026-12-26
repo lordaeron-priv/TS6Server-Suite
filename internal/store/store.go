@@ -42,6 +42,7 @@ type RSVP struct {
 	Name      string // Nickname-Snapshot fuer Anzeige
 	State     string // yes|no|maybe
 	Role      string // tank|heal|dps|"" = keine
+	Class     string // WoW-Klasse (warrior…druid)|"" = keine
 	Status    string // confirmed|standby|pending|denied
 	Note      string
 	Attended  bool // war zum Event-Zeitpunkt im Temp-Channel
@@ -480,13 +481,13 @@ func (s *Store) ClearChannelCid(id int64) error {
 // gesetzt — danach PromoteStandby aufrufen.
 func (s *Store) SetRSVP(r *RSVP) error {
 	_, err := s.db.Exec(`INSERT INTO rsvps
-		(event_id,cldbid,name,state,role,status,note,updated_ts)
-		VALUES (?,?,?,?,?,?,?,?)
+		(event_id,cldbid,name,state,role,class,status,note,updated_ts)
+		VALUES (?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(event_id,cldbid) DO UPDATE SET
 		name=excluded.name,state=excluded.state,role=excluded.role,
-		status=excluded.status,note=excluded.note,
+		class=excluded.class,status=excluded.status,note=excluded.note,
 		updated_ts=excluded.updated_ts`,
-		r.EventID, r.Cldbid, r.Name, r.State, r.Role,
+		r.EventID, r.Cldbid, r.Name, r.State, r.Role, r.Class,
 		orDefault(r.Status, "confirmed"), r.Note, r.UpdatedTS)
 	return err
 }
@@ -557,7 +558,7 @@ func (s *Store) SetRSVPStatus(eventID int64, cldbid, status string) error {
 
 // GetRSVP laedt eine Anmeldung (nil wenn nicht vorhanden).
 func (s *Store) GetRSVP(eventID int64, cldbid string) (*RSVP, error) {
-	row := s.db.QueryRow(`SELECT event_id,cldbid,name,state,role,status,
+	row := s.db.QueryRow(`SELECT event_id,cldbid,name,state,role,class,status,
 		note,attended,updated_ts FROM rsvps
 		WHERE event_id=? AND cldbid=?`, eventID, cldbid)
 	r, err := scanRSVP(row)
@@ -569,7 +570,7 @@ func (s *Store) GetRSVP(eventID int64, cldbid string) (*RSVP, error) {
 
 // ListRSVPs liefert alle Anmeldungen eines Events.
 func (s *Store) ListRSVPs(eventID int64) ([]RSVP, error) {
-	rows, err := s.db.Query(`SELECT event_id,cldbid,name,state,role,status,
+	rows, err := s.db.Query(`SELECT event_id,cldbid,name,state,role,class,status,
 		note,attended,updated_ts FROM rsvps WHERE event_id=?
 		ORDER BY state,updated_ts`, eventID)
 	if err != nil {
@@ -785,7 +786,7 @@ func scanRSVP(row scanner) (*RSVP, error) {
 	var r RSVP
 	var at int
 	err := row.Scan(&r.EventID, &r.Cldbid, &r.Name, &r.State, &r.Role,
-		&r.Status, &r.Note, &at, &r.UpdatedTS)
+		&r.Class, &r.Status, &r.Note, &at, &r.UpdatedTS)
 	if err != nil {
 		return nil, err
 	}
@@ -836,6 +837,7 @@ CREATE TABLE IF NOT EXISTS rsvps (
   name TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT '',
+  class TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'confirmed',
   note TEXT NOT NULL DEFAULT '',
   attended INTEGER NOT NULL DEFAULT 0,
@@ -900,4 +902,5 @@ var migrations = []string{
 	`ALTER TABLE rsvps ADD COLUMN attended INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN series_id INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE events ADD COLUMN series_idx INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE rsvps ADD COLUMN class TEXT NOT NULL DEFAULT ''`,
 }

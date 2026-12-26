@@ -225,12 +225,8 @@ func (b *Bot) cmdRSVP(cldbid, nick string, args []string) string {
 	if !ok {
 		return i18n.T(b.lang, "rsvp_bad_state")
 	}
-	rest := args[stateIdx+1:]
-	role := parseRole(rest)
-	if role != "" {
-		rest = rest[1:]
-	}
-	return b.setRSVP(id, cldbid, nick, state, role,
+	role, class, rest := parseRoleClass(args[stateIdx+1:])
+	return b.setRSVP(id, cldbid, nick, state, role, class,
 		strings.Join(rest, " "))
 }
 
@@ -248,15 +244,31 @@ func (b *Bot) cmdQuick(cldbid, nick, state string, args []string) string {
 		}
 		id = e.ID
 	}
-	role := ""
-	if argIdx < len(args) {
-		role = parseRole(args[argIdx:])
-		if role != "" {
-			argIdx++
+	role, class, rest := parseRoleClass(args[argIdx:])
+	return b.setRSVP(id, cldbid, nick, state, role, class,
+		strings.Join(rest, " "))
+}
+
+// parseRoleClass zieht Rolle + Klasse aus den Args — beide optional,
+// Position frei (!rsvp 7 ja heal priest = !rsvp 7 ja priest heal);
+// der Rest wird zur Notiz.
+func parseRoleClass(args []string) (role, class string, rest []string) {
+	for _, a := range args {
+		if role == "" {
+			if r := parseRole([]string{a}); r != "" {
+				role = r
+				continue
+			}
 		}
+		if class == "" {
+			if c := cal.ParseClass(a); c != "" {
+				class = c
+				continue
+			}
+		}
+		rest = append(rest, a)
 	}
-	return b.setRSVP(id, cldbid, nick, state, role,
-		strings.Join(args[argIdx:], " "))
+	return role, class, rest
 }
 
 // parseRole erkennt tank|heal|dps (+t|h|dd) als erstes Argument.
@@ -275,7 +287,8 @@ func parseRole(args []string) string {
 	return ""
 }
 
-func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, note string) string {
+func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, class,
+	note string) string {
 	e, err := b.st.GetEvent(id)
 	if err != nil {
 		return i18n.T(b.lang, "event_not_found", id)
@@ -295,7 +308,7 @@ func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, note string) string {
 	}
 	if err := b.st.SetRSVP(&store.RSVP{
 		EventID: id, Cldbid: cldbid, Name: nick, State: state,
-		Role: role, Status: status, Note: note,
+		Role: role, Class: class, Status: status, Note: note,
 		UpdatedTS: time.Now().Unix(),
 	}); err != nil {
 		return "db error"

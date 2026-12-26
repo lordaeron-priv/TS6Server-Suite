@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lordaeron-priv/ts6-calbot/internal/cal"
 	"github.com/lordaeron-priv/ts6-calbot/internal/config"
 	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
@@ -516,9 +517,14 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	if !validRole {
 		role = ""
 	}
+	class := r.FormValue("class")
+	if !cal.ValidClass(class) {
+		class = ""
+	}
 	rv := &store.RSVP{
 		EventID: id, Cldbid: se.cldbid, Name: se.nick, State: state,
-		Role: role, Note: strings.TrimSpace(r.FormValue("note")),
+		Role: role, Class: class,
+		Note:      strings.TrimSpace(r.FormValue("note")),
 		UpdatedTS: time.Now().Unix(),
 	}
 	if state == "yes" {
@@ -597,6 +603,7 @@ type vm struct {
 	LangSelf  bool // Sprache kommt aus dem rc_lang-Cookie (nicht bot.lang)
 	Types     []string
 	Roles     []string
+	Classes   []string
 	Templates []store.Template
 	TplGroups []tplGroup // Vorlagen nach Typ gruppiert (Instanz-Select)
 }
@@ -631,7 +638,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 		Theme:     theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != s.lang,
-		Types: EventTypes, Roles: Roles,
+		Types: EventTypes, Roles: Roles, Classes: cal.Classes,
 		Templates: tpls, TplGroups: groupTemplates(tpls, lang)}
 }
 
@@ -664,6 +671,7 @@ type eventVM struct {
 	Yes, Maybe, No, Pending, Standby int
 	MyState                          string
 	MyRole                           string
+	MyClass                          string
 	SeriesNum                        int // 1-basierter Laufindex (0 = kein Serien-Event)
 	Confirmed                        []store.RSVP
 	StandbyL                         []store.RSVP
@@ -682,7 +690,7 @@ func (s *Server) toVM(e store.Event, se session) eventVM {
 	}
 	for _, r := range rsvps {
 		if r.Cldbid == se.cldbid {
-			v.MyState, v.MyRole = r.State, r.Role
+			v.MyState, v.MyRole, v.MyClass = r.State, r.Role, r.Class
 		}
 		switch {
 		case r.State == "yes" && r.Status == "confirmed":

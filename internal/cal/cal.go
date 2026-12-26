@@ -4,11 +4,36 @@ package cal
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
 )
+
+// Classes = waehlbare WoW-Klassen (Classic/Forever) — geteilt von
+// Web (Select-Optionen) und Bot (Chat-Args).
+var Classes = []string{"warrior", "paladin", "hunter", "rogue",
+	"priest", "shaman", "mage", "warlock", "druid"}
+
+// classAliases: Chat-Eingaben (en+de) → kanonischer Klassenname.
+var classAliases = map[string]string{
+	"warrior": "warrior", "krieger": "warrior",
+	"paladin": "paladin", "pala": "paladin",
+	"hunter": "hunter", "jaeger": "hunter", "jäger": "hunter",
+	"rogue": "rogue", "schurke": "rogue",
+	"priest": "priest", "priester": "priest", "prie": "priest",
+	"shaman": "shaman", "schamane": "shaman",
+	"mage": "mage", "magier": "mage",
+	"warlock": "warlock", "hexenmeister": "warlock", "lock": "warlock",
+	"druid": "druid", "druide": "druid",
+}
+
+// ParseClass mappt eine Eingabe auf die kanonische Klasse ("" = keine).
+func ParseClass(s string) string { return classAliases[strings.ToLower(s)] }
+
+// ValidClass = kanonischer Klassenname (fuer Form-Validierung).
+func ValidClass(s string) bool { return slices.Contains(Classes, s) }
 
 // ParseState mappt Nutzereingaben (de/en) auf den internen State.
 func ParseState(s string) (string, bool) {
@@ -40,7 +65,7 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	}
 	var yes, standby, pending, no, maybe, denied []string
 	for _, r := range rsvps {
-		s := r.Name + roleTag(r.Role)
+		s := r.Name + roleTag(r.Role, r.Class)
 		if r.Note != "" {
 			s += " (" + r.Note + ")"
 		}
@@ -73,10 +98,16 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	return sb.String()
 }
 
-// roleTag = Rollenname als Text hinter dem Namen.
-func roleTag(r string) string {
-	if r == "" {
-		return ""
+// roleTag = Rolle/Klasse als Text hinter dem Namen (" [heal/priest]").
+func roleTag(r, class string) string {
+	switch {
+	case r == "":
+		if class == "" {
+			return ""
+		}
+		return " [" + class + "]"
+	case class == "":
+		return " [" + r + "]"
 	}
-	return " [" + r + "]"
+	return " [" + r + "/" + class + "]"
 }

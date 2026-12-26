@@ -163,6 +163,13 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 .kv td{padding:3px 14px 3px 0;color:var(--dim)}
 .kv td+td{color:var(--fg)}
 .mono{font-family:monospace}
+
+/* WoW-Klassenfarben (Namen in den RSVP-Listen) */
+.cls-warrior{color:#C79C6E}.cls-paladin{color:#F58CBA}
+.cls-hunter{color:#ABD473}.cls-rogue{color:#FFF569}
+.cls-priest{color:#FFFFFF}.cls-shaman{color:#0070DE}
+.cls-mage{color:#69CCF0}.cls-warlock{color:#9482C9}
+.cls-druid{color:#FF7D0A}
 .tools{display:flex;gap:10px;flex-wrap:wrap}
 
 /* ---------- WoW-Icons (Typen, Rollen, Custom) ---------- */

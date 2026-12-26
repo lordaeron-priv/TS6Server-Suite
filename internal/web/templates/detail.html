@@ -31,10 +31,16 @@
       {{range .Roles}}<option value="{{.}}"
         {{if eq $.MyRole .}}selected{{end}}>{{$.Tr (printf "role.%s" .)}}</option>{{end}}
     </select>
+    <select name="class">
+      <option value="">{{.Tr "ui.r.class"}}</option>
+      {{range .Classes}}<option value="{{.}}"
+        {{if eq $.MyClass .}}selected{{end}}>{{$.Tr (printf "class.%s" .)}}</option>{{end}}
+    </select>
     <input name="note" placeholder="{{.Tr "ui.r.note"}}" value="">
   </form>
   {{if .MyState}}<p class="mystate">{{.Tr "ui.r.mine"}} <b>{{.Tr (printf "ui.state.%s" .MyState)}}</b>
-    {{if .MyRole}}({{roleImg .MyRole}} {{$.Tr (printf "role.%s" .MyRole)}}){{end}}</p>{{end}}
+    {{if .MyRole}}({{roleImg .MyRole}} {{$.Tr (printf "role.%s" .MyRole)}}){{end}}
+    {{if .MyClass}}<span class="cls-{{.MyClass}}"> {{$.Tr (printf "class.%s" .MyClass)}}</span>{{end}}</p>{{end}}
 </div>
 {{else}}
 <p class="empty">{{.Tr "ui.r.howto"}}</p>
@@ -44,20 +50,20 @@
 {{if .Confirmed}}
 <h3 class="grp yes">{{.Tr "ui.g.yes"}} ({{len .Confirmed}})</h3>
 <table><tbody>{{range .Confirmed}}
-<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td>
+<tr><td>{{if .Class}}<span class="cls-{{.Class}}">{{.Name}}</span>{{else}}{{.Name}}{{end}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}{{if .Class}} · {{$.Tr (printf "class.%s" .Class)}}{{end}}</td><td>{{.Note}}</td>
   <td>{{if .Attended}}{{$.Tr "ui.g.da"}}{{end}}</td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .StandbyL}}
 <h3 class="grp standby">{{.Tr "ui.g.standby"}} ({{len .StandbyL}})</h3>
 <table><tbody>{{range .StandbyL}}
-<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
+<tr><td>{{if .Class}}<span class="cls-{{.Class}}">{{.Name}}</span>{{else}}{{.Name}}{{end}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}{{if .Class}} · {{$.Tr (printf "class.%s" .Class)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .PendingL}}
 <h3 class="grp pending">{{.Tr "ui.g.pending"}} ({{len .PendingL}})</h3>
 <table><tbody>{{range .PendingL}}
-<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td>
+<tr><td>{{if .Class}}<span class="cls-{{.Class}}">{{.Name}}</span>{{else}}{{.Name}}{{end}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}{{if .Class}} · {{$.Tr (printf "class.%s" .Class)}}{{end}}</td><td>{{.Note}}</td>
   <td>{{if $.CanPlan}}
   <form method="post" action="/e/{{$.ID}}/moderate" style="display:inline">
     <input type="hidden" name="cldbid" value="{{.Cldbid}}">
@@ -69,13 +75,13 @@
 {{if .MaybeL}}
 <h3 class="grp maybe">{{.Tr "ui.g.maybe"}} ({{len .MaybeL}})</h3>
 <table><tbody>{{range .MaybeL}}
-<tr><td>{{.Name}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
+<tr><td>{{if .Class}}<span class="cls-{{.Class}}">{{.Name}}</span>{{else}}{{.Name}}{{end}}</td><td>{{if .Role}}{{roleImg .Role}} {{$.Tr (printf "role.%s" .Role)}}{{end}}{{if .Class}} · {{$.Tr (printf "class.%s" .Class)}}{{end}}</td><td>{{.Note}}</td><td></td></tr>
 {{end}}</tbody></table>
 {{end}}
 {{if .NoL}}
 <h3 class="grp no">{{.Tr "ui.g.no"}} ({{len .NoL}})</h3>
 <table><tbody>{{range .NoL}}
-<tr><td>{{.Name}}</td><td>{{.Note}}</td>
+<tr><td>{{if .Class}}<span class="cls-{{.Class}}">{{.Name}}</span>{{else}}{{.Name}}{{end}}</td><td>{{.Note}}</td>
   <td>{{if $.CanPlan}}
   <form method="post" action="/e/{{$.ID}}/moderate" style="display:inline">
     <input type="hidden" name="cldbid" value="{{.Cldbid}}">

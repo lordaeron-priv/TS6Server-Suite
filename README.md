@@ -95,6 +95,11 @@ settings, templates, bans, theme upload, series management).
 
 ## Legal
 
+Licensed under **GPL-3.0** (see [LICENSE](LICENSE)).
+
 Community tool, not affiliated with TeamSpeak Systems GmbH.
 Uses only the documented ServerQuery interface.
 Theme artwork partially derived from pbWoW3 child styles (GPL).
+World of Warcraft and Blizzard Entertainment are trademarks of
+Blizzard Entertainment, Inc. — this is a fan-made community tool,
+not affiliated with or endorsed by Blizzard.

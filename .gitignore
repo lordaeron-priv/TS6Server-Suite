@@ -9,3 +9,5 @@ build/
 *.log
 raidcal.exe~
 data/
+AGENTS.md
+MEGAPLAN.md

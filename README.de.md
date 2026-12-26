@@ -94,6 +94,11 @@ Settings, Templates, Bans, Theme-Upload, Serien-Verwaltung).
 
 ## Rechtliches
 
+Lizenziert unter **GPL-3.0** (siehe [LICENSE](LICENSE)).
+
 Community-Tool, nicht affiliiert mit TeamSpeak Systems GmbH.
 Nutzt ausschließlich die dokumentierte ServerQuery-Schnittstelle.
 Theme-Artwork teils pbWoW3-Childstyles (GPL).
+World of Warcraft und Blizzard Entertainment sind Marken von
+Blizzard Entertainment, Inc. — Fan-Community-Tool, nicht
+affiliiert mit oder unterstützt von Blizzard.

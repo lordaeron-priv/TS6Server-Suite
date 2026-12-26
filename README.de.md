@@ -31,6 +31,11 @@ Client-Patching, keine Server-Modifikation.
 
 ## Voraussetzungen
 
+> **Hinweis:** TeamSpeak 6 befindet sich aktuell in der **Beta**
+> (inkl. myTS-Account-Zwang auf Client-Seite). Dieser Bot nutzt
+> ausschließlich die dokumentierte SSH-ServerQuery — läuft mit den
+> aktuellen TS6-Betas, künftige Releases können Verhalten ändern.
+
 - TS6-Server mit SSH-ServerQuery (Port 10022)
 - Query-Login (z.B. `serveradmin`) + Rechte für channelcreate/-edit,
   sendtextmessage, messagesend, servernotifyregister

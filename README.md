@@ -32,6 +32,11 @@ no client patching, no server modification.
 
 ## Requirements
 
+> **Note:** TeamSpeak 6 is currently in **beta** (incl. myTS account
+> requirements on the client side). This bot only talks to the
+> documented SSH ServerQuery interface — it works with current TS6
+> betas, but future releases may change behavior.
+
 - TS6 server with SSH ServerQuery (port 10022)
 - Query login (e.g. `serveradmin`) + permissions for channelcreate/-edit,
   sendtextmessage, messagesend, servernotifyregister

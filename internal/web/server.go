@@ -30,6 +30,7 @@ import (
 	"github.com/lordaeron-priv/ts6-calbot/internal/cal"
 	"github.com/lordaeron-priv/ts6-calbot/internal/config"
 	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
+	"github.com/lordaeron-priv/ts6-calbot/internal/licwatch"
 	"github.com/lordaeron-priv/ts6-calbot/internal/softres"
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
 )
@@ -77,6 +78,10 @@ type Server struct {
 	srInst   []softres.Instance // Instanz-Katalog (1h-Cache)
 	srInstAt time.Time
 	srCount  map[string]srCnt // softres-id → Reserve-Stand (60s-Cache)
+
+	// LicStatus — optional status source for the license/upstream
+	// watchdog shown on /admin (wired by main when licwatch runs).
+	LicStatus func() *licwatch.Status
 }
 
 type srCnt struct {
@@ -1104,6 +1109,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		TErr       string         // i18n-Key eines Theme-Upload-Fehlers
 		DiskThemes []string       // nachinstallierte Themes
 		Cfg        *config.Config // effektive Werte + Query-Read-only
+		Lic        *licwatch.Status
 	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
 		Keys: config.SettingKeys, Cfg: s.cfg,
 		TErr: r.URL.Query().Get("terr"), DiskThemes: config.DiskThemeNames()}
@@ -1113,6 +1119,9 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.Set, m.Yaml = ov, s.yaml
+	if s.LicStatus != nil {
+		m.Lic = s.LicStatus()
+	}
 	// Flash einmalig anzeigen (Token-Regenerierung)
 	if c, err := r.Cookie("rc_session"); err == nil {
 		s.mu.Lock()

@@ -51,6 +51,13 @@ remind:
   default_min: 15                # default reminder before start
   tick_sec: 30                   # scheduler interval
 
+license:
+  warn_days: 45                  # warn this many days before the beta license expires
+  # Fallback expiry date (YYYY-MM-DD) — the beta license date is not
+  # exposed via ServerQuery or the release notes. Update this when a new
+  # beta extends the license. Currently: 2027-02-01 (per beta15 notes).
+  expiry: "2027-02-01"
+
 db_path: "raidcal.db"            # SQLite file
 
 # Runtime data relative to the working directory (not configurable):

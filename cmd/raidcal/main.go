@@ -14,6 +14,7 @@ import (
 
 	"github.com/lordaeron-priv/ts6-calbot/internal/bot"
 	"github.com/lordaeron-priv/ts6-calbot/internal/config"
+	"github.com/lordaeron-priv/ts6-calbot/internal/licwatch"
 	"github.com/lordaeron-priv/ts6-calbot/internal/remind"
 	"github.com/lordaeron-priv/ts6-calbot/internal/session"
 	"github.com/lordaeron-priv/ts6-calbot/internal/store"
@@ -79,6 +80,12 @@ func main() {
 	}
 	rem := remind.New(cfg, st, sess, sy, log)
 	go rem.Run()
+
+	// License/upstream watchdog: warns before the beta license expires
+	// and when new TS6 server releases appear (daily; status in /admin).
+	lw := licwatch.New(cfg, log)
+	webSrv.LicStatus = lw.Status
+	go lw.Run(ctx, sess)
 
 	log.Info("raidcal laeuft", "db", cfg.DBPath)
 	<-ctx.Done()

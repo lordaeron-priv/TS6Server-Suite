@@ -14,6 +14,9 @@
 {{if .Saved}}<p class="saved">✔ {{.Tr "ui.ad.saved"}}</p>{{end}}
 {{if .Flash}}<div class="panel"><b>{{.Tr "ui.ad.newtoken"}}</b><p class="mono">{{.Flash}}</p>
 <p class="hint">{{.Tr "ui.ad.tokenwarn"}}</p></div>{{end}}
+{{if .Lic}}{{if .Lic.Expired}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.expired"}}</p></div>
+{{else if .Lic.ExpirySoon}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.soon" .Lic.DaysLeft}}</p></div>{{end}}
+{{if .Lic.Outdated}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.outdban" .Lic.LatestTag .Lic.ServerVer}}</p></div>{{end}}{{end}}
 
 <form method="post" action="/admin" class="editform">
 
@@ -86,6 +89,25 @@
     <tr><td>Bot-Name</td><td class="mono">{{.Cfg.Bot.Name}}</td></tr>
   </table>
   <p class="hint">{{.Tr "ui.ad.ro"}}</p>
+</div>
+
+<h2>{{.Tr "ui.ad.lic"}}</h2>
+<div class="panel">
+  {{if .Lic}}<table class="kv">
+    <tr><td>{{.Tr "ui.ad.lic.ver"}}</td><td class="mono">{{.Lic.ServerVer}} (build {{.Lic.ServerBuild}})</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.latest"}}</td><td class="mono">{{if .Lic.LatestTag}}<a href="{{.Lic.ReleaseURL}}">{{.Lic.LatestTag}}</a>{{if .Lic.Outdated}} ⚠ {{.Tr "ui.ad.lic.outd"}}{{end}}{{else}}—{{end}}</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.exp"}}</td><td class="mono">{{if .Lic.Expiry.IsZero}}{{.Tr "ui.ad.lic.unk"}}{{else}}{{.Lic.ExpiryStr}} ({{.Lic.Source}}, {{.Tr "ui.ad.lic.left" .Lic.DaysLeft}}){{end}}</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.chk"}}</td><td class="mono">{{.Lic.CheckedAt.Format "02.01.2006 15:04"}}{{if .Lic.FetchErr}} ⚠ {{.Lic.FetchErr}}{{end}}</td></tr>
+  </table>{{else}}<p class="hint">{{.Tr "ui.ad.lic.na"}}</p>{{end}}
+  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label style="margin:0">{{.Tr "ui.ad.lic.warnl"}}
+      <input type="number" min="0" max="365" name="k_license.warn_days" style="width:90px"
+        value="{{index .Set "license.warn_days"}}" placeholder="{{.Yaml.Value "license.warn_days"}}"></label>
+    <label style="margin:0">{{.Tr "ui.ad.lic.expl"}}
+      <input name="k_license.expiry" style="width:130px"
+        value="{{index .Set "license.expiry"}}" placeholder="{{.Yaml.Value "license.expiry"}}"></label>
+    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
+  <p class="hint">{{.Tr "ui.ad.lic.hint"}}</p>
 </div>
 
 <h2>{{.Tr "ui.ad.sec"}}</h2>

@@ -178,5 +178,20 @@
   "ui.ad.themeup": "Upload theme (zip)",
   "ui.ad.themedelq": "Really remove this theme?",
   "ui.ad.themeshint": "Zip with theme.css (required) + optional bg.* / logo.* — extracted to data/themes/<name>/ and listed in the theme menu immediately. Built-in themes cannot be removed.",
-  "ui.ad.tools": "Management"
+  "ui.ad.tools": "Management",
+  "ui.ad.lic": "TS6 server & license",
+  "ui.ad.lic.ver": "Running version",
+  "ui.ad.lic.latest": "Latest release",
+  "ui.ad.lic.outd": "update available",
+  "ui.ad.lic.outdban": "New TS6 server release %s available (running: %s) — the beta license requires regular updates.",
+  "ui.ad.lic.exp": "License expires",
+  "ui.ad.lic.left": "%d d left",
+  "ui.ad.lic.unk": "unknown",
+  "ui.ad.lic.chk": "Last check",
+  "ui.ad.lic.na": "Not checked yet — the check runs daily while the daemon is up.",
+  "ui.ad.lic.soon": "TS6 beta license expires in %d days — schedule a server update.",
+  "ui.ad.lic.expired": "TS6 beta license has expired — the server will not run until it is updated.",
+  "ui.ad.lic.warnl": "Warn days ahead",
+  "ui.ad.lic.expl": "Expiry (fallback)",
+  "ui.ad.lic.hint": "The license expiry is not exposed via ServerQuery — the date comes from the upstream release notes or the fallback above."
 }

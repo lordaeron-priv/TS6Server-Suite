@@ -178,5 +178,20 @@
   "ui.ad.themeup": "Theme hochladen (Zip)",
   "ui.ad.themedelq": "Theme wirklich entfernen?",
   "ui.ad.themeshint": "Zip mit theme.css (Pflicht) + optional bg.* / logo.* — landet in data/themes/<name>/ und erscheint sofort im Theme-Menü. Eingebettete Themes können nicht entfernt werden.",
-  "ui.ad.tools": "Verwaltung"
+  "ui.ad.tools": "Verwaltung",
+  "ui.ad.lic": "TS6-Server & Lizenz",
+  "ui.ad.lic.ver": "Laufende Version",
+  "ui.ad.lic.latest": "Neuestes Release",
+  "ui.ad.lic.outd": "Update verfügbar",
+  "ui.ad.lic.outdban": "Neues TS6-Server-Release %s verfügbar (installiert: %s) — die Beta-Lizenz erfordert regelmäßige Updates.",
+  "ui.ad.lic.exp": "Lizenz läuft ab",
+  "ui.ad.lic.left": "noch %d Tage",
+  "ui.ad.lic.unk": "unbekannt",
+  "ui.ad.lic.chk": "Letzter Check",
+  "ui.ad.lic.na": "Noch nicht geprüft — der Check läuft täglich, solange der Daemon läuft.",
+  "ui.ad.lic.soon": "TS6-Beta-Lizenz läuft in %d Tagen ab — Server-Update einplanen.",
+  "ui.ad.lic.expired": "TS6-Beta-Lizenz ist abgelaufen — der Server läuft erst nach einem Update wieder.",
+  "ui.ad.lic.warnl": "Vorwarnung (Tage)",
+  "ui.ad.lic.expl": "Ablaufdatum (Fallback)",
+  "ui.ad.lic.hint": "Das Lizenz-Ablaufdatum ist nicht per ServerQuery abrufbar — es stammt aus den Upstream-Release-Notes oder dem Fallback-Datum oben."
 }

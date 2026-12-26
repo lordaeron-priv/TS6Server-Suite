@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -73,6 +74,15 @@ type Config struct {
 		DefaultMin int `yaml:"default_min"` // Erinnerung vor Start (Minuten)
 		TickSec    int `yaml:"tick_sec"`    // Check-Intervall
 	} `yaml:"remind"`
+
+	License struct {
+		// WarnDays — warn this many days before the beta license expires.
+		WarnDays int `yaml:"warn_days"`
+		// Expiry — fallback license expiry (YYYY-MM-DD). The beta license
+		// date is not exposed via ServerQuery or the release notes;
+		// update it when a new beta extends the license.
+		Expiry string `yaml:"expiry"`
+	} `yaml:"license"`
 
 	DBPath string `yaml:"db_path"` // SQLite-Datei
 }
@@ -366,6 +376,12 @@ func Load(path string) (*Config, error) {
 	if c.Remind.TickSec <= 0 {
 		c.Remind.TickSec = 30
 	}
+	if c.License.WarnDays <= 0 {
+		c.License.WarnDays = 45
+	}
+	if c.License.Expiry == "" {
+		c.License.Expiry = "2027-02-01" // per beta15 release notes
+	}
 	if c.DBPath == "" {
 		c.DBPath = "raidcal.db"
 	}
@@ -421,7 +437,7 @@ var SettingKeys = []string{
 	"web.theme", "web.theme_css", "web.banner", "web.logo",
 	"web.public_url", "bot.lang", "bot.token_min", "calendar.channel_name",
 	"calendar.channel_desc", "calendar.admins", "calendar.planners",
-	"remind.default_min",
+	"remind.default_min", "license.warn_days", "license.expiry",
 }
 
 // ApplySetting setzt einen effektiven Wert live in der Config
@@ -499,6 +515,14 @@ func (c *Config) ApplySetting(key, val string) {
 		}
 	case "web.admin_token":
 		c.Web.AdminToken = val
+	case "license.warn_days":
+		if n, err := strconv.Atoi(val); err == nil && n >= 0 && n <= 365 {
+			c.License.WarnDays = n
+		}
+	case "license.expiry":
+		if _, err := time.Parse("2006-01-02", val); err == nil {
+			c.License.Expiry = val
+		}
 	}
 }
 
@@ -532,6 +556,10 @@ func (c Config) Value(key string) string {
 		return strconv.Itoa(c.Remind.DefaultMin)
 	case "web.admin_token":
 		return c.Web.AdminToken
+	case "license.warn_days":
+		return strconv.Itoa(c.License.WarnDays)
+	case "license.expiry":
+		return c.License.Expiry
 	}
 	return ""
 }

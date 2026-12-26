@@ -1,92 +1,95 @@
 # ts6-calbot (RaidCal)
 
-Raid-/Event-Kalender-Bot für **TeamSpeak 6** — eigenständiger Go-Service
-auf **reiner ServerQuery-Basis** (SSH :10022). Kein Plugin, kein
-Client-Patching, keine Server-Modifikation.
+Raid/event calendar bot for **TeamSpeak 6** — a standalone Go service
+built purely on the **ServerQuery interface** (SSH :10022). No plugin,
+no client patching, no server modification.
+
+🇩🇪 [Deutsche Version](README.de.md)
 
 ## Features
 
-- **In-Client sichtbar**: 📅-Kalender-Channel (BB-formatierte Eventliste
-  + Topic), Temp-Channels zum Termin
-- **Bedienbar**: PM/Channel-Kommandos (`!events`, `!rsvp`, `!ja/!nein/!vll`,
-  `!poll`, `!add` — Planner/Admins) plus vollständige Browser-UI
-- **RSVP**: ja/nein/vielleicht + Rolle (tank/heal/dps) + **WoW-Klasse**
-  + Notiz; Standby-Queue mit Auto-Nachrücken, Approval-Modus, Bans
-- **Serien**: wiederkehrende Events (7/14/28 Tage × 2–12 Termine),
-  per Web-UI oder `!add …|7|4`
-- **Zeit-Polls**: Terminfindung sesh-artig (`!poll` oder /polls),
-  Siegertermin wird per Klick zum Event
-- **softres.it-Integration**: Soft-Reserve-Sheet beim Event-Anlegen
-  automatisch erstellen (Instanz-Katalog live von der API) oder
-  bestehenden Link verknüpfen; Detailseite zeigt Live-Reservierungen
-- **Automatik**: Erinnerungen per PM (online) bzw. Offline-Message,
-  Temp-Channel 10 min vor Start → Aufräumen 30 min nach Ende
-- **iCal-Feed**: `/cal.ics` (öffentlich, abonnierbar) + Einzel-ICS je Event
-- **Themes**: 8 eingebettete WoW-Skins + nachinstallierbare Disk-Themes
-  (`data/themes/<name>/`, Zip-Upload im Admin-Center)
-- **Statistik**: /stats mit Zusagen-/Anwesenheits-Quote je Event
-- de/en pro User umschaltbar; Browser-Zeitzone via Mini-JS
+- **Visible in-client**: 📅 calendar channel (BB-formatted event list
+  + topic), temp channels for each event
+- **Controllable**: PM/channel commands (`!events`, `!rsvp`,
+  `!ja/!nein/!vll`, `!poll`, `!add` — planners/admins) plus a full
+  browser UI
+- **RSVP**: yes/no/maybe + role (tank/heal/dps) + **WoW class** + note;
+  standby queue with auto-promotion, approval mode, bans
+- **Series**: recurring events (7/14/28 days × 2–12 occurrences),
+  via web UI or `!add …|7|4`
+- **Time polls**: sesh-style scheduling (`!poll` or /polls); the winning
+  slot becomes an event with one click
+- **softres.it integration**: auto-create a soft-reserve sheet when an
+  event is added (live instance catalog from the API) or link an
+  existing sheet; the detail page shows live reservation counts
+- **Automation**: reminders via PM (online) or offline message,
+  temp channel 10 min before start → cleanup 30 min after end
+- **iCal feed**: `/cal.ics` (public, subscribable) + per-event ICS
+- **Themes**: 8 embedded WoW skins + installable disk themes
+  (`data/themes/<name>/`, zip upload in the admin center)
+- **Statistics**: /stats with RSVP/attendance quota per event
+- de/en switchable per user; browser timezone via tiny JS
 
-## Voraussetzungen
+## Requirements
 
-- TS6-Server mit SSH-ServerQuery (Port 10022)
-- Query-Login (z.B. `serveradmin`) + Rechte für channelcreate/-edit,
+- TS6 server with SSH ServerQuery (port 10022)
+- Query login (e.g. `serveradmin`) + permissions for channelcreate/-edit,
   sendtextmessage, messagesend, servernotifyregister
-- Bot-Host-IP in `query_ip_allowlist.txt` des Servers
-- (optional) `hostkey_sha256` pinning — Fingerprint landet beim
-  ersten Connect im Log
+- Bot host IP in the server's `query_ip_allowlist.txt`
+- (optional) `hostkey_sha256` pinning — the fingerprint is logged on
+  first connect
 
 ## Build & Run
 
 ```sh
-go build -o raidcal.exe ./cmd/raidcal   # Linux: GOOS=linux → raidcal
-cp config.example.yaml config.yaml    # anpassen!
-./raidcal.exe -config config.yaml
+go build -o raidcal ./cmd/raidcal     # Windows: raidcal.exe
+cp config.example.yaml config.yaml  # edit it!
+./raidcal -config config.yaml
 ```
 
-Eine Binary genügt — Templates, CSS, Themes, Instanz-Vorlagen sind
-eingebettet (`go:embed`). Laufzeit-Daten:
+A single binary is enough — templates, CSS, themes and instance
+templates are embedded (`go:embed`). Runtime data:
 
 ```
-raidcal.db             # SQLite (Pfad via db_path konfigurierbar)
-data/icons/            # optionale eigene Icons (Drops)
-data/themes/<name>/    # Disk-Themes: theme.css + optional bg.*/logo.*
+raidcal.db             # SQLite (path configurable via db_path)
+data/icons/            # optional custom icons (drops)
+data/themes/<name>/    # disk themes: theme.css + optional bg.*/logo.*
 ```
 
-## Kommandos (PM oder Channel)
+## Commands (PM or channel)
 
-| Kommando | Wer | Zweck |
+| Command | Who | Purpose |
 |---|---|---|
-| `!help` | alle | Übersicht |
-| `!events` / `!list` | alle | kommende Events |
-| `!event <id>` | alle | Details + Teilnehmer + SR-Link |
-| `!rsvp <id> ja\|nein\|vll [rolle] [klasse] [notiz]` | alle | An-/Abmeldung |
-| `!ja <!event>` / `!nein` / `!vll` | alle | Quick-RSVP (nächstes Event) |
-| `!kalender` / `!web` | alle | Web-Login-Link (Einmal-Token) |
-| `!me` | alle | eigene Anmeldungen |
-| `!add <Titel>\|<JJJJ-MM-TT HH:MM>\|<min>[\|<Beschr.>[\|<every=7\|14\|28>\|<2-12>]]` | Planner | Event/Serie anlegen |
-| `!poll <Titel>\|<JJJJ-MM-TT HH:MM>\|<...>` | Planner | Termin-Umfrage |
-| `!cancel <id>` | Planner/Admin | absagen (Admins: alle) |
+| `!help` | everyone | overview |
+| `!events` / `!list` | everyone | upcoming events |
+| `!event <id>` | everyone | details + attendees + SR link |
+| `!rsvp <id> yes\|no\|maybe [role] [class] [note]` | everyone | sign up/out |
+| `!ja / !nein / !vll` | everyone | quick RSVP (next event) |
+| `!kalender` / `!web` | everyone | web login link (one-time token) |
+| `!me` | everyone | own signups |
+| `!add <title>\|<YYYY-MM-DD HH:MM>\|<min>[\|<descr.>[\|<every=7\|14\|28>\|<2-12>]]` | planner | create event/series |
+| `!poll <title>\|<YYYY-MM-DD HH:MM>\|<...>` | planner | scheduling poll |
+| `!cancel <id>` | planner/admin | cancel (admins: any) |
 
-## Web-UI
+## Web UI
 
-`web.listen` → `http://host:8090` — lesend öffentlich. Login per
-`!kalender`-Token (User) oder `admin_token` (Admin-Center /admin:
-Settings, Templates, Bans, Theme-Upload, Serien-Verwaltung).
+`web.listen` → `http://host:8090` — publicly readable. Login via
+`!kalender` token (users) or `admin_token` (admin center /admin:
+settings, templates, bans, theme upload, series management).
 
-## Betrieb
+## Operation
 
-- **Linux/systemd**: Binary + config.yaml ablegen, Unit mit
+- **Linux/systemd**: drop binary + config.yaml, unit with
   `ExecStart=/opt/raidcal/raidcal -config /opt/raidcal/config.yaml`,
-  `Restart=always`, WorkingDirectory = Ablageort (data/ liegt daneben)
-- **Windows**: Dienst via nssm (`nssm install raidcal …\raidcal.exe`)
-  oder geplante Aufgabe beim Boot
-- **Docker**: `FROM scratch`-fähig (kein CGO); Binary + config als
-  Mount, `data/` als Volume
-- **Backup**: `data/raidcal.db` sichern (laufend: `VACUUM INTO`/`.backup`)
+  `Restart=always`, WorkingDirectory = install dir (data/ lives beside)
+- **Windows**: service via nssm (`nssm install raidcal …\raidcal.exe`)
+  or a scheduled task at boot
+- **Docker**: `FROM scratch`-ready (no CGO); binary + config as
+  mounts, `data/` as volume
+- **Backup**: save `raidcal.db` (while running: `VACUUM INTO`/`.backup`)
 
-## Rechtliches
+## Legal
 
-Community-Tool, nicht affiliiert mit TeamSpeak Systems GmbH.
-Nutzt ausschließlich die dokumentierte ServerQuery-Schnittstelle.
-Theme-Artwork teils pbWoW3-Childstyles (GPL).
+Community tool, not affiliated with TeamSpeak Systems GmbH.
+Uses only the documented ServerQuery interface.
+Theme artwork partially derived from pbWoW3 child styles (GPL).

@@ -30,6 +30,13 @@
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
   <label>{{.Tr "ui.f.remind"}} <input type="number" name="remind_min" value="15" min="0"></label>
+  <label>{{.Tr "ui.f.repeat"}} <select name="repeat_every">
+    <option value="0">{{.Tr "ui.f.ev0"}}</option>
+    <option value="7">{{.Tr "ui.f.ev7"}}</option>
+    <option value="14">{{.Tr "ui.f.ev14"}}</option>
+    <option value="28">{{.Tr "ui.f.ev28"}}</option>
+  </select></label>
+  <label>× <input type="number" name="repeat_count" value="8" min="2" max="12"> {{.Tr "ui.f.times"}}</label>
   <label>{{.Tr "ui.f.channel"}} <input name="channel_name" placeholder="{{.Tr "ui.f.chph"}}"></label>
   <label><input type="checkbox" name="temp_channel" id="tcbox" checked> {{.Tr "ui.f.tc_new"}}</label>
   <label><input type="checkbox" name="approve"> {{.Tr "ui.f.approve"}}</label>

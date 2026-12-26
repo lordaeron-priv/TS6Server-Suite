@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -30,6 +31,8 @@ type Event struct {
 	Reminded     bool
 	Poked        bool   // Invite-Pokes verschickt
 	State        string // open|cancelled
+	SeriesID     int64  // 0 = Einzel-Event, sonst ID des Serien-Roots
+	SeriesIdx    int    // 0-basierter Index innerhalb der Serie
 }
 
 // RSVP = eine Zusage/Absage.
@@ -157,16 +160,50 @@ func (s *Store) CreateEvent(e *Event) (int64, error) {
 	r, err := s.db.Exec(`INSERT INTO events
 		(title,description,type,icon,start_ts,duration_min,channel_name,
 		 temp_channel,max_attendees,approve,created_by,created_ts,
-		 remind_min,state)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 remind_min,state,series_id,series_idx)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.Title, e.Description, orDefault(e.Type, "raid"), e.Icon,
 		e.StartTS, e.DurationMin, e.ChannelName, b2i(e.TempChannel),
 		e.MaxAttendees, b2i(e.Approve), e.CreatedBy, e.CreatedTS,
-		e.RemindMin, "open")
+		e.RemindMin, "open", e.SeriesID, e.SeriesIdx)
 	if err != nil {
 		return 0, err
 	}
 	return r.LastInsertId()
+}
+
+// CreateSeries legt ein Serien-Root plus (count-1) materialisierte
+// Folgetermine im Abstand everyDays an. Jedes Vorkommnis ist ein
+// normales Event (RSVP/Reminder/Temp-Channel laufen unveraendert).
+func (s *Store) CreateSeries(e *Event, everyDays, count int) (int64, error) {
+	id, err := s.CreateEvent(e)
+	if err != nil || count <= 1 || everyDays <= 0 {
+		return id, err
+	}
+	if _, err := s.db.Exec(`UPDATE events SET series_id=? WHERE id=?`,
+		id, id); err != nil {
+		return id, err
+	}
+	for i := 1; i < count; i++ {
+		c := *e
+		// AddDate statt +86400s: Uhrzeit bleibt ueber DST-
+		// Wechsel stabil (woechentlicher Raid bleibt 20:00 lokal).
+		c.StartTS = time.Unix(e.StartTS, 0).Local().
+			AddDate(0, 0, i*everyDays).Unix()
+		c.SeriesID = id
+		c.SeriesIdx = i
+		if _, err := s.CreateEvent(&c); err != nil {
+			return id, err
+		}
+	}
+	return id, nil
+}
+
+// CancelSeries sagt alle noch offenen Mitglieder einer Serie ab.
+func (s *Store) CancelSeries(seriesID int64) error {
+	_, err := s.db.Exec(`UPDATE events SET state='cancelled'
+		WHERE series_id=? AND state='open'`, seriesID)
+	return err
 }
 
 // UpdateEvent schreibt die editierbaren Felder zurueck.
@@ -183,7 +220,8 @@ func (s *Store) UpdateEvent(e *Event) error {
 
 const evCols = `id,title,description,type,icon,start_ts,duration_min,
 	channel_name,temp_channel,channel_cid,max_attendees,approve,
-	created_by,created_ts,remind_min,reminded,poked,state`
+	created_by,created_ts,remind_min,reminded,poked,state,
+	series_id,series_idx`
 
 // GetEvent laedt ein Event.
 func (s *Store) GetEvent(id int64) (*Event, error) {
@@ -584,7 +622,8 @@ func scanEvent(row scanner) (*Event, error) {
 	err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Type, &e.Icon,
 		&e.StartTS, &e.DurationMin, &e.ChannelName, &tc,
 		&e.ChannelCid, &e.MaxAttendees, &ap, &e.CreatedBy,
-		&e.CreatedTS, &e.RemindMin, &rem, &pk, &e.State)
+		&e.CreatedTS, &e.RemindMin, &rem, &pk, &e.State,
+		&e.SeriesID, &e.SeriesIdx)
 	if err != nil {
 		return nil, err
 	}
@@ -640,7 +679,9 @@ CREATE TABLE IF NOT EXISTS events (
   remind_min INTEGER NOT NULL DEFAULT 15,
   reminded INTEGER NOT NULL DEFAULT 0,
   poked INTEGER NOT NULL DEFAULT 0,
-  state TEXT NOT NULL DEFAULT 'open'
+  state TEXT NOT NULL DEFAULT 'open',
+  series_id INTEGER NOT NULL DEFAULT 0,
+  series_idx INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS rsvps (
   event_id INTEGER NOT NULL,
@@ -691,4 +732,6 @@ var migrations = []string{
 	`ALTER TABLE rsvps ADD COLUMN role TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE rsvps ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'`,
 	`ALTER TABLE rsvps ADD COLUMN attended INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE events ADD COLUMN series_id INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE events ADD COLUMN series_idx INTEGER NOT NULL DEFAULT 0`,
 }

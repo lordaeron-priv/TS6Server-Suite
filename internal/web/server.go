@@ -635,6 +635,7 @@ type eventVM struct {
 	Yes, Maybe, No, Pending, Standby int
 	MyState    string
 	MyRole     string
+	SeriesNum  int // 1-basierter Laufindex (0 = kein Serien-Event)
 	Confirmed  []store.RSVP
 	StandbyL   []store.RSVP
 	PendingL   []store.RSVP
@@ -647,6 +648,9 @@ func (s *Server) toVM(e store.Event, se session) eventVM {
 	v := eventVM{Event: e, Icon: eicon(e), RSVPs: rsvps,
 		StartStr:   time.Unix(e.StartTS, 0).Format("02.01.2006 15:04"),
 		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04")}
+	if e.SeriesID > 0 {
+		v.SeriesNum = e.SeriesIdx + 1
+	}
 	for _, r := range rsvps {
 		if r.Cldbid == se.cldbid {
 			v.MyState, v.MyRole = r.State, r.Role
@@ -691,10 +695,11 @@ type dayCell struct {
 }
 
 type cellEvent struct {
-	ID    int64
-	Icon  string
-	Title string
-	Time  string
+	ID     int64
+	Icon   string
+	Title  string
+	Time   string
+	Series bool
 }
 
 func (s *Server) month(w http.ResponseWriter, r *http.Request) {
@@ -718,7 +723,8 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 		d := time.Unix(e.StartTS, 0).Day()
 		byDay[d] = append(byDay[d], cellEvent{
 			ID: e.ID, Icon: eicon(e), Title: e.Title,
-			Time: time.Unix(e.StartTS, 0).Format("15:04")})
+			Time: time.Unix(e.StartTS, 0).Format("15:04"),
+			Series: e.SeriesID > 0})
 	}
 
 	// Montag-basiertes Gitter
@@ -996,7 +1002,16 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.CreatedBy = se.cldbid
-	if _, err := s.st.CreateEvent(e); err != nil {
+	// Serien: every in {7,14,28} Tagen, count 2..12 materialisierte
+	// Folgetermine; sonst Einzel-Event.
+	every, _ := strconv.Atoi(r.FormValue("repeat_every"))
+	count, _ := strconv.Atoi(r.FormValue("repeat_count"))
+	if every != 7 && every != 14 && every != 28 {
+		every, count = 0, 0
+	} else {
+		count = min(max(count, 2), 12)
+	}
+	if _, err := s.st.CreateSeries(e, every, count); err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
 	}
@@ -1038,8 +1053,12 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 			s.err(w, r, "err.own", http.StatusForbidden)
 			return
 		}
-		e.State = "cancelled"
-		s.st.UpdateEvent(e)
+		if e.SeriesID > 0 && r.FormValue("series") == "on" {
+			s.st.CancelSeries(e.SeriesID)
+		} else {
+			e.State = "cancelled"
+			s.st.UpdateEvent(e)
+		}
 		s.changed()
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

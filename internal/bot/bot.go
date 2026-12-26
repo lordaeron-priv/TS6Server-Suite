@@ -144,6 +144,12 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		} else {
 			reply = b.cmdAdd(args, cldbid)
 		}
+	case "poll":
+		if !b.cfg.IsPlanner(cldbid, sgs) || b.st.IsBanned(cldbid, 0) {
+			reply = i18n.T(b.lang, "admin_only")
+		} else {
+			reply = b.cmdPoll(args, cldbid)
+		}
 	case "cancel":
 		reply = b.cmdCancel(args, cldbid, sgs)
 	default:
@@ -398,14 +404,58 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 	if len(parts) > 3 {
 		e.Description = strings.TrimSpace(parts[3])
 	}
-	id, err := b.st.CreateEvent(e)
+	// Optional: |<every>|<count> — Serie (7/14/28 Tage × 2..12 Termine)
+	every, count := 0, 0
+	if len(parts) > 4 {
+		every, _ = strconv.Atoi(strings.TrimSpace(parts[4]))
+	}
+	if len(parts) > 5 {
+		count, _ = strconv.Atoi(strings.TrimSpace(parts[5]))
+	}
+	if every != 7 && every != 14 && every != 28 {
+		every, count = 0, 0
+	} else {
+		count = min(max(count, 2), 12)
+	}
+	id, err := b.st.CreateSeries(e, every, count)
 	if err != nil {
 		return "db error"
 	}
 	if b.OnChange != nil {
 		go b.OnChange()
 	}
+	if every > 0 {
+		return i18n.T(b.lang, "added_series", id, e.Title, count)
+	}
 	return i18n.T(b.lang, "added", id, e.Title)
+}
+
+// cmdPoll: !poll <Titel>|<JJJJ-MM-TT HH:MM>|<...> — mind. 2 Optionen,
+// legt eine Termin-Umfrage an (Details/Voten im Web unter /polls).
+func (b *Bot) cmdPoll(args []string, cldbid string) string {
+	parts := strings.Split(strings.Join(args, " "), "|")
+	if len(parts) < 3 {
+		return i18n.T(b.lang, "usage_poll")
+	}
+	title := strings.TrimSpace(parts[0])
+	if title == "" {
+		return i18n.T(b.lang, "usage_poll")
+	}
+	var starts []int64
+	for _, p := range parts[1:] {
+		t, err := time.ParseInLocation("2006-01-02 15:04",
+			strings.TrimSpace(p), time.Local)
+		if err != nil {
+			return i18n.T(b.lang, "usage_poll")
+		}
+		starts = append(starts, t.Unix())
+	}
+	p := &store.Poll{Title: title, CreatedBy: cldbid,
+		CreatedTS: time.Now().Unix()}
+	if _, err := b.st.CreatePoll(p, starts); err != nil {
+		return "db error"
+	}
+	return i18n.T(b.lang, "poll_added", p.ID)
 }
 
 func (b *Bot) cmdCancel(args []string, cldbid string,

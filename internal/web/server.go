@@ -209,6 +209,10 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /templates", s.gated(s.templates))
 	mux.HandleFunc("POST /templates", s.gated(s.templateSave))
 	mux.HandleFunc("POST /templates/{id}/delete", s.gated(s.templateDel))
+	mux.HandleFunc("GET /polls", s.polls)
+	mux.HandleFunc("POST /polls/new", s.gated(s.pollCreate))
+	mux.HandleFunc("POST /polls/{id}/vote", s.pollVote)
+	mux.HandleFunc("POST /polls/{id}/close", s.gated(s.pollClose))
 	mux.HandleFunc("GET /bans", s.gated(s.bans))
 	mux.HandleFunc("POST /bans", s.gated(s.banSave))
 	mux.HandleFunc("POST /bans/{cldbid}/{event}/delete", s.gated(s.banDel))
@@ -598,8 +602,8 @@ func (s *Server) baseVM(r *http.Request) vm {
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
 		PublicURL: s.cfg.Web.PublicURL,
-		ThemeCSS: s.cfg.Web.ThemeCSS,
-		Theme: theme, Banner: banner, Logo: logo,
+		ThemeCSS:  s.cfg.Web.ThemeCSS,
+		Theme:     theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != s.lang,
 		Types: EventTypes, Roles: Roles,
@@ -628,19 +632,19 @@ func groupTemplates(tpls []store.Template, lang string) []tplGroup {
 
 type eventVM struct {
 	store.Event
-	Icon       string
-	StartStr   string
-	StartLocal string
-	RSVPs      []store.RSVP
+	Icon                             string
+	StartStr                         string
+	StartLocal                       string
+	RSVPs                            []store.RSVP
 	Yes, Maybe, No, Pending, Standby int
-	MyState    string
-	MyRole     string
-	SeriesNum  int // 1-basierter Laufindex (0 = kein Serien-Event)
-	Confirmed  []store.RSVP
-	StandbyL   []store.RSVP
-	PendingL   []store.RSVP
-	MaybeL     []store.RSVP
-	NoL        []store.RSVP
+	MyState                          string
+	MyRole                           string
+	SeriesNum                        int // 1-basierter Laufindex (0 = kein Serien-Event)
+	Confirmed                        []store.RSVP
+	StandbyL                         []store.RSVP
+	PendingL                         []store.RSVP
+	MaybeL                           []store.RSVP
+	NoL                              []store.RSVP
 }
 
 func (s *Server) toVM(e store.Event, se session) eventVM {
@@ -680,18 +684,18 @@ func (s *Server) toVM(e store.Event, se session) eventVM {
 
 type monthVM struct {
 	vm
-	Title       string
+	Title        string
 	PrevY, PrevM int
 	NextY, NextM int
-	Weeks    [][]dayCell
-	Weekdays []string
+	Weeks        [][]dayCell
+	Weekdays     []string
 }
 
 type dayCell struct {
-	Day     int    // 0 = Fuellzelle ausserhalb des Monats
-	Date    string // YYYY-MM-DD
-	Today   bool
-	Events  []cellEvent
+	Day    int    // 0 = Fuellzelle ausserhalb des Monats
+	Date   string // YYYY-MM-DD
+	Today  bool
+	Events []cellEvent
 }
 
 type cellEvent struct {
@@ -723,7 +727,7 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 		d := time.Unix(e.StartTS, 0).Day()
 		byDay[d] = append(byDay[d], cellEvent{
 			ID: e.ID, Icon: eicon(e), Title: e.Title,
-			Time: time.Unix(e.StartTS, 0).Format("15:04"),
+			Time:   time.Unix(e.StartTS, 0).Format("15:04"),
 			Series: e.SeriesID > 0})
 	}
 
@@ -753,9 +757,9 @@ func (s *Server) month(w http.ResponseWriter, r *http.Request) {
 	m := monthVM{vm: s.baseVM(r),
 		Title: s.tr(r, "ui.m"+strconv.Itoa(int(first.Month()))) +
 			" " + strconv.Itoa(year),
-		PrevY:  prev.Year(), PrevM: int(prev.Month()),
-		NextY:  next.Year(), NextM: int(next.Month()),
-		Weeks:  weeks,
+		PrevY: prev.Year(), PrevM: int(prev.Month()),
+		NextY: next.Year(), NextM: int(next.Month()),
+		Weeks: weeks,
 		Weekdays: []string{s.tr(r, "ui.wd1"), s.tr(r, "ui.wd2"),
 			s.tr(r, "ui.wd3"), s.tr(r, "ui.wd4"), s.tr(r, "ui.wd5"),
 			s.tr(r, "ui.wd6"), s.tr(r, "ui.wd7")}}
@@ -810,6 +814,161 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "detail.html", m)
 }
 
+// ---------- Polls (Terminfindung) ----------
+
+type pollOptVM struct {
+	ID    int64
+	Start string
+	Local string // datetime-local-Wert fuer /new-Prefill
+	Count int
+	Names string
+	Mine  bool
+	Best  bool // meiste Stimmen
+}
+
+type pollVM struct {
+	store.Poll
+	Opts     []pollOptVM
+	CanClose bool
+}
+
+func (s *Server) polls(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	ps, _ := s.st.ListPolls()
+	m := struct {
+		vm
+		Polls   []pollVM
+		CanVote bool
+	}{vm: s.baseVM(r)}
+	m.CanVote = se.cldbid != ""
+	admin := se.admin || s.cfg.IsAdmin(se.cldbid, se.sgs)
+	for _, p := range ps {
+		pv := pollVM{Poll: p,
+			CanClose: admin || (p.CreatedBy != "" && p.CreatedBy == se.cldbid)}
+		opts, _ := s.st.ListPollOptions(p.ID)
+		votes, _ := s.st.ListPollVotes(p.ID)
+		best := 0
+		for _, o := range opts {
+			n := 0
+			for _, v := range votes {
+				if v.OptionID == o.ID {
+					n++
+				}
+			}
+			if n > best {
+				best = n
+			}
+		}
+		for _, o := range opts {
+			ov := pollOptVM{ID: o.ID,
+				Start: time.Unix(o.StartTS, 0).Format("02.01. 15:04"),
+				Local: time.Unix(o.StartTS, 0).Format("2006-01-02T15:04")}
+			var names []string
+			for _, v := range votes {
+				if v.OptionID == o.ID {
+					names = append(names, v.Name)
+					if v.Cldbid == se.cldbid {
+						ov.Mine = true
+					}
+				}
+			}
+			ov.Count = len(names)
+			ov.Names = strings.Join(names, ", ")
+			ov.Best = best > 0 && ov.Count == best
+			pv.Opts = append(pv.Opts, ov)
+		}
+		m.Polls = append(m.Polls, pv)
+	}
+	s.render(w, "polls.html", m)
+}
+
+// pollCreate legt eine Umfrage an (Planner/Admin; mind. 2 Optionen).
+func (s *Server) pollCreate(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	title := strings.TrimSpace(r.FormValue("title"))
+	var starts []int64
+	for _, raw := range r.Form["opt"] {
+		if t, err := time.ParseInLocation("2006-01-02T15:04",
+			raw, time.Local); err == nil {
+			starts = append(starts, t.Unix())
+		}
+	}
+	if title == "" || len(starts) < 2 {
+		s.err(w, r, "err.invalid", http.StatusBadRequest)
+		return
+	}
+	p := &store.Poll{Title: title,
+		Description: strings.TrimSpace(r.FormValue("description")),
+		CreatedBy:   se.cldbid, CreatedTS: time.Now().Unix()}
+	if _, err := s.st.CreatePoll(p, starts); err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/polls", http.StatusSeeOther)
+}
+
+// pollVote = Checkbox-Abstimmung (eingeloggte User, offene Umfrage).
+func (s *Server) pollVote(w http.ResponseWriter, r *http.Request) {
+	se, ok := s.getSession(r)
+	if !ok || se.cldbid == "" {
+		s.err(w, r, "err.login", http.StatusForbidden)
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	p, err := s.st.GetPoll(id)
+	if err != nil || p == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if p.State != "open" {
+		s.err(w, r, "err.cancelled", http.StatusForbidden)
+		return
+	}
+	opts, _ := s.st.ListPollOptions(id)
+	valid := map[int64]bool{}
+	for _, o := range opts {
+		valid[o.ID] = true
+	}
+	var sel []int64
+	for _, raw := range r.Form["opt"] {
+		if oid, err := strconv.ParseInt(raw, 10, 64); err == nil &&
+			valid[oid] {
+			sel = append(sel, oid)
+		}
+	}
+	if s.st.IsBanned(se.cldbid, 0) {
+		s.err(w, r, "err.banned", http.StatusForbidden)
+		return
+	}
+	if err := s.st.SetPollVotes(id, se.cldbid, se.nick, sel); err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/polls", http.StatusSeeOther)
+}
+
+// pollClose toggelt open↔closed (Ersteller oder Admin).
+func (s *Server) pollClose(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	p, err := s.st.GetPoll(id)
+	if err != nil || p == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !se.admin && !s.cfg.IsAdmin(se.cldbid, se.sgs) &&
+		p.CreatedBy != se.cldbid {
+		s.err(w, r, "err.own", http.StatusForbidden)
+		return
+	}
+	next := "closed"
+	if p.State == "closed" {
+		next = "open"
+	}
+	s.st.SetPollState(id, next)
+	http.Redirect(w, r, "/polls", http.StatusSeeOther)
+}
+
 // ---------- Statistik ----------
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -831,8 +990,8 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 			pct = rr.Attended * 100 / rr.SignedUp
 		}
 		m.Rows = append(m.Rows, row{
-			Title: rr.Event.Title,
-			Date: time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
+			Title:    rr.Event.Title,
+			Date:     time.Unix(rr.Event.StartTS, 0).Format("02.01.2006 15:04"),
 			SignedUp: rr.SignedUp, Attended: rr.Attended, Pct: pct})
 	}
 	s.render(w, "stats.html", m)
@@ -877,12 +1036,12 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	m := struct {
 		vm
-		Set    map[string]string // DB-Overlay-Werte
-		Yaml   config.Config     // config.yaml-Snapshot (Defaults)
-		Keys   []string
-		Flash  string
-		Saved  bool
-		Cfg    *config.Config // effektive Werte + Query-Read-only
+		Set   map[string]string // DB-Overlay-Werte
+		Yaml  config.Config     // config.yaml-Snapshot (Defaults)
+		Keys  []string
+		Flash string
+		Saved bool
+		Cfg   *config.Config // effektive Werte + Query-Read-only
 	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
 		Keys: config.SettingKeys, Cfg: s.cfg}
 	ov, err := s.st.AllSettings()
@@ -929,7 +1088,7 @@ func (s *Server) adminSave(w http.ResponseWriter, r *http.Request) {
 		s.cfg.ApplySetting(k, v)
 	}
 	s.lang = s.cfg.Bot.Lang // PM-Defaults mitziehen
-	s.changed() // Channel-Name/Desc koennen sich geaendert haben
+	s.changed()             // Channel-Name/Desc koennen sich geaendert haben
 	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
 }
 
@@ -990,7 +1149,16 @@ func (s *Server) banDel(w http.ResponseWriter, r *http.Request) {
 // ---------- Create/Edit/Delete ----------
 
 func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
-	m := s.baseVM(r)
+	m := struct {
+		vm
+		FTitle string // Prefill (Poll→Event-Uebergang)
+		FStart string
+	}{vm: s.baseVM(r)}
+	m.FTitle = strings.TrimSpace(r.URL.Query().Get("title"))
+	if t, err := time.ParseInLocation("2006-01-02T15:04",
+		r.URL.Query().Get("start"), time.Local); err == nil {
+		m.FStart = t.Format("2006-01-02T15:04")
+	}
 	s.render(w, "form.html", m)
 }
 

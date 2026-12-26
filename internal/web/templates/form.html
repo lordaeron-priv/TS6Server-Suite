@@ -21,12 +21,12 @@
 </select></div>
 {{end}}
 <form method="post" action="/new" class="editform" id="newform">
-  <label>{{.Tr "ui.f.title"}} <input name="title" required autofocus></label>
+  <label>{{.Tr "ui.f.title"}} <input name="title" value="{{.FTitle}}" required autofocus></label>
   <label>{{.Tr "ui.f.type"}} <select name="type">
     {{range .Types}}<option value="{{.}}">{{$.Tr (printf "type.%s" .)}}</option>{{end}}
   </select></label>
   <input type="hidden" name="icon">
-  <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" required></label>
+  <label>{{.Tr "ui.f.start"}} <input type="datetime-local" name="start" value="{{.FStart}}" required></label>
   <label>{{.Tr "ui.f.dur"}} <input type="number" name="duration" value="120" min="1" required></label>
   <label>{{.Tr "ui.f.max"}} <input type="number" name="max_attendees" value="0" min="0"></label>
   <label>{{.Tr "ui.f.remind"}} <input type="number" name="remind_min" value="15" min="0"></label>

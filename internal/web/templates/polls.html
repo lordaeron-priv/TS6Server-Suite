@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Tr "ui.polls.h"}} — {{.Tr "ui.brand"}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+</head>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.polls.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details>{{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}</nav></header>
+<main>
+{{if .CanPlan}}
+<h2>{{.Tr "ui.polls.new"}}</h2>
+<form method="post" action="/polls/new" class="editform">
+  <label>{{.Tr "ui.f.title"}} <input name="title" required></label>
+  <label>{{.Tr "ui.f.desc"}} <textarea name="description"></textarea></label>
+  <fieldset class="pollopts"><legend>{{.Tr "ui.polls.opts"}}</legend>
+    <input type="datetime-local" name="opt"><br>
+    <input type="datetime-local" name="opt"><br>
+    <input type="datetime-local" name="opt"><br>
+    <input type="datetime-local" name="opt"><br>
+    <input type="datetime-local" name="opt"><br>
+    <input type="datetime-local" name="opt"><br>
+  </fieldset>
+  <button class="btn">{{.Tr "ui.f.create"}}</button>
+</form>
+{{end}}
+{{if .Polls}}
+{{range $p := .Polls}}
+<div class="poll{{if eq $p.State "closed"}} closed{{end}}">
+  <h2>{{$p.Title}}{{if eq $p.State "closed"}} <span class="dim">({{$.Tr "ui.polls.closed"}})</span>{{end}}</h2>
+  {{if $p.Description}}<p>{{$p.Description}}</p>{{end}}
+  {{if and $.CanVote (eq $p.State "open")}}<form method="post" action="/polls/{{$p.ID}}/vote">{{end}}
+  <table class="polltbl">
+  {{range $o := $p.Opts}}
+    <tr{{if $o.Best}} class="best"{{end}}>
+      <td class="ostart">{{$o.Start}}</td>
+      <td class="ovote">
+        {{if and $.CanVote (eq $p.State "open")}}
+          <input type="checkbox" name="opt" value="{{$o.ID}}"{{if $o.Mine}} checked{{end}}>
+        {{end}}
+      </td>
+      <td class="ocnt">{{$o.Count}}</td>
+      <td class="onames">{{$o.Names}}</td>
+      {{if and $.CanPlan (eq $p.State "closed")}}
+        <td><a class="btn dim" href="/new?title={{$p.Title}}&start={{$o.Local}}">{{$.Tr "ui.polls.toevent"}}</a></td>
+      {{end}}
+    </tr>
+  {{end}}
+  </table>
+  {{if and $.CanVote (eq $p.State "open")}}
+  <button class="btn">{{$.Tr "ui.polls.vote"}}</button>
+  </form>
+  {{end}}
+  {{if $p.CanClose}}
+  <form method="post" action="/polls/{{$p.ID}}/close">
+    <button class="btn dim">{{if eq $p.State "open"}}{{$.Tr "ui.polls.close"}}{{else}}{{$.Tr "ui.polls.reopen"}}{{end}}</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+{{else}}
+<p class="empty">{{.Tr "ui.polls.empty"}}</p>
+{{end}}
+{{if not .CanVote}}<p class="empty">{{.Tr "ui.r.howto"}}</p>{{end}}
+</main>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
+</body>
+</html>

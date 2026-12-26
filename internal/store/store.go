@@ -63,6 +63,31 @@ type Template struct {
 	Description  string
 }
 
+// Poll = Terminfindung (sesh-Modell: Optionen mit Startzeiten,
+// User haken ab wo sie koennen).
+type Poll struct {
+	ID          int64
+	Title       string
+	Description string
+	CreatedBy   string
+	CreatedTS   int64
+	State       string // open|closed
+}
+
+// PollOption = ein Terminvorschlag.
+type PollOption struct {
+	ID      int64
+	PollID  int64
+	StartTS int64
+}
+
+// PollVote = ein "kann ich" auf eine Option.
+type PollVote struct {
+	OptionID int64
+	Cldbid   string
+	Name     string
+}
+
 // Ban = Sperrung: cldbid global (EventID=0) oder pro Event.
 type Ban struct {
 	Cldbid  string
@@ -203,6 +228,128 @@ func (s *Store) CreateSeries(e *Event, everyDays, count int) (int64, error) {
 func (s *Store) CancelSeries(seriesID int64) error {
 	_, err := s.db.Exec(`UPDATE events SET state='cancelled'
 		WHERE series_id=? AND state='open'`, seriesID)
+	return err
+}
+
+// ---------- Polls (Terminfindung) ----------
+
+// CreatePoll legt eine Umfrage mit ihren Termin-Optionen an.
+func (s *Store) CreatePoll(p *Poll, starts []int64) (int64, error) {
+	r, err := s.db.Exec(`INSERT INTO polls
+		(title,description,created_by,created_ts,state)
+		VALUES (?,?,?,?,'open')`,
+		p.Title, p.Description, p.CreatedBy, p.CreatedTS)
+	if err != nil {
+		return 0, err
+	}
+	p.ID, _ = r.LastInsertId()
+	for _, ts := range starts {
+		if _, err := s.db.Exec(`INSERT INTO poll_options
+			(poll_id,start_ts) VALUES (?,?)`, p.ID, ts); err != nil {
+			return p.ID, err
+		}
+	}
+	return p.ID, nil
+}
+
+// ListPolls liefert Umfragen (offene zuerst, dann juengste).
+func (s *Store) ListPolls() ([]Poll, error) {
+	rows, err := s.db.Query(`SELECT id,title,description,created_by,
+		created_ts,state FROM polls
+		ORDER BY state='closed', created_ts DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Poll
+	for rows.Next() {
+		var p Poll
+		if err := rows.Scan(&p.ID, &p.Title, &p.Description,
+			&p.CreatedBy, &p.CreatedTS, &p.State); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// GetPoll laedt eine Umfrage (nil wenn nicht vorhanden).
+func (s *Store) GetPoll(id int64) (*Poll, error) {
+	var p Poll
+	err := s.db.QueryRow(`SELECT id,title,description,created_by,
+		created_ts,state FROM polls WHERE id=?`, id).
+		Scan(&p.ID, &p.Title, &p.Description, &p.CreatedBy,
+			&p.CreatedTS, &p.State)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// ListPollOptions liefert die Optionen einer Umfrage (chronologisch).
+func (s *Store) ListPollOptions(pollID int64) ([]PollOption, error) {
+	rows, err := s.db.Query(`SELECT id,poll_id,start_ts FROM poll_options
+		WHERE poll_id=? ORDER BY start_ts`, pollID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PollOption
+	for rows.Next() {
+		var o PollOption
+		if err := rows.Scan(&o.ID, &o.PollID, &o.StartTS); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// ListPollVotes liefert alle Stimmen einer Umfrage.
+func (s *Store) ListPollVotes(pollID int64) ([]PollVote, error) {
+	rows, err := s.db.Query(`SELECT v.option_id,v.cldbid,v.name
+		FROM poll_votes v JOIN poll_options o ON o.id=v.option_id
+		WHERE o.poll_id=? ORDER BY v.option_id,v.name`, pollID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PollVote
+	for rows.Next() {
+		var v PollVote
+		if err := rows.Scan(&v.OptionID, &v.Cldbid, &v.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// SetPollVotes ersetzt die Stimmen eines Users auf einer Umfrage
+// (Checkbox-Modell: gesetzte Optionen = kann, Rest geloescht).
+func (s *Store) SetPollVotes(pollID int64, cldbid, name string,
+	optionIDs []int64) error {
+	if _, err := s.db.Exec(`DELETE FROM poll_votes WHERE cldbid=?
+		AND option_id IN (SELECT id FROM poll_options WHERE poll_id=?)`,
+		cldbid, pollID); err != nil {
+		return err
+	}
+	for _, oid := range optionIDs {
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO poll_votes
+			(option_id,cldbid,name) VALUES (?,?,?)`,
+			oid, cldbid, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SetPollState setzt open|closed (Schliessen/Reaktivieren).
+func (s *Store) SetPollState(id int64, state string) error {
+	_, err := s.db.Exec(`UPDATE polls SET state=? WHERE id=?`, state, id)
 	return err
 }
 
@@ -450,9 +597,9 @@ func (s *Store) MarkAttended(eventID int64, cldbid string) error {
 // AttendanceStats: vergangene Events mit Anwesenheitsquote
 // (Name, Datum, Zugesagte, davon anwesend).
 func (s *Store) AttendanceStats(nowTS int64) ([]struct {
-	Event     Event
-	SignedUp  int
-	Attended  int
+	Event    Event
+	SignedUp int
+	Attended int
 }, error) {
 	rows, err := s.db.Query(`SELECT `+evCols+` FROM events
 		WHERE state='open' AND start_ts + duration_min*60 <= ?
@@ -715,6 +862,25 @@ CREATE TABLE IF NOT EXISTS bans (
   event_id INTEGER NOT NULL DEFAULT 0,
   reason TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (cldbid, event_id)
+);
+CREATE TABLE IF NOT EXISTS polls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_ts INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open'
+);
+CREATE TABLE IF NOT EXISTS poll_options (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  poll_id INTEGER NOT NULL,
+  start_ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS poll_votes (
+  option_id INTEGER NOT NULL,
+  cldbid TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (option_id, cldbid)
 );
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `

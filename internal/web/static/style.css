@@ -346,3 +346,17 @@ linear-gradient(#2a4056,#162430 55%,#0e1820)}
 body.xmas .btn{background:linear-gradient(rgba(94,88,40,.92),rgba(66,60,26,.94) 48%,rgba(44,40,14,.96)),
 url("/static/texture-panel.jpg") center/cover;
 border-color:#141804;color:#fff8d8}
+
+/* ===== Polls ===== */
+.poll{border:1px solid var(--edge);background:var(--panel);border-radius:6px;
+padding:12px;margin:14px 0}
+.poll.closed{opacity:.75}
+.poll h2{margin:0 0 6px}
+table.polltbl{width:100%;border-collapse:collapse;margin:8px 0}
+.polltbl td{padding:6px 8px;border-top:1px solid var(--edge2)}
+.polltbl tr.best td{background:rgba(120,180,60,.12)}
+.ostart{white-space:nowrap;font-weight:600}
+.ocnt{width:2.5em;text-align:right;font-weight:700}
+.ovote{width:2em;text-align:center}
+.onames{color:var(--dim)}
+fieldset.pollopts{border:1px solid var(--edge);border-radius:6px}

@@ -19,6 +19,7 @@
         {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}
       {{end}}
       <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
+      <a class="btn dim" href="/polls">{{.Tr "ui.polls.h"}}</a>
       <form method="post" action="/logout" style="display:inline">
         <button class="btn dim">{{.Tr "ui.logout"}}</button></form>
     {{else}}

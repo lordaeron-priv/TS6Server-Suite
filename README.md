@@ -6,6 +6,8 @@ no client patching, no server modification.
 
 🇩🇪 [Deutsche Version](README.de.md)
 
+![RaidKalender — month view (fel theme)](docs/screenshot.png)
+
 ## Features
 
 - **Visible in-client**: 📅 calendar channel (BB-formatted event list

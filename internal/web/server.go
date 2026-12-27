@@ -686,6 +686,7 @@ type eventVM struct {
 	store.Event
 	Icon                             string
 	StartStr                         string
+	StartZone                        string
 	StartLocal                       string
 	RSVPs                            []store.RSVP
 	Yes, Maybe, No, Pending, Standby int
@@ -704,6 +705,7 @@ func (s *Server) toVM(e store.Event, se session) eventVM {
 	rsvps, _ := s.st.ListRSVPs(e.ID)
 	v := eventVM{Event: e, Icon: eicon(e), RSVPs: rsvps,
 		StartStr:   time.Unix(e.StartTS, 0).Format("02.01.2006 15:04"),
+		StartZone:  time.Unix(e.StartTS, 0).Format("MST"),
 		StartLocal: time.Unix(e.StartTS, 0).Format("2006-01-02T15:04")}
 	if e.SeriesID > 0 {
 		v.SeriesNum = e.SeriesIdx + 1

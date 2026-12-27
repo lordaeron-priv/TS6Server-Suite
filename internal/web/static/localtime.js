@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const opt = el.dataset.fmt === 'hm'
       ? { hour: '2-digit', minute: '2-digit' }
       : { day: '2-digit', month: '2-digit', year: 'numeric',
-          hour: '2-digit', minute: '2-digit' };
+          hour: '2-digit', minute: '2-digit', timeZoneName: 'short' };
     el.textContent = d.toLocaleString(undefined, opt);
     el.title = d.toString(); // volle Zone im Tooltip
   });

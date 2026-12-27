@@ -22,7 +22,7 @@
   <tr class="{{if ne .State "open"}}cancelled{{end}}">
     <td><span class="badge">{{typeImg .Type}} {{$.Tr (printf "type.%s" .Type)}}</span></td>
     <td><a href="/e/{{.ID}}">{{.Title}}</a></td>
-    <td><time data-ts="{{.StartTS}}">{{.StartStr}}</time></td>
+    <td><time data-ts="{{.StartTS}}">{{.StartStr}} {{.StartZone}}</time></td>
     <td>{{.DurationMin}} min</td>
     <td>{{.Yes}}</td><td>{{.Maybe}}</td><td>{{.No}}</td>
     <td>{{if .MyState}}{{$.Tr (printf "ui.state.%s" .MyState)}}{{end}}</td>

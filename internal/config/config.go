@@ -238,16 +238,33 @@ func themeNameFrom(s string) string {
 // auf ihren Basisnamen reduziert (kein Zip-Slip moeglich) und pro
 // Datei auf 2 MiB begrenzt (Zip-Bomben).
 func InstallThemeZip(zr *zip.Reader, zipName string) (string, error) {
+	// Theme folder = directory containing theme.css ("" = flat zip);
+	// the shallowest theme.css wins if several exist. The name must
+	// not depend on zip entry order (map-built test zips are random).
+	top, topDepth := "", -1
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		p := filepath.ToSlash(f.Name)
+		base := strings.ToLower(p[strings.LastIndexByte(p, '/')+1:])
+		if base != "theme.css" {
+			continue
+		}
+		dir := p[:len(p)-len("theme.css")]
+		if depth := strings.Count(dir, "/"); topDepth < 0 || depth < topDepth {
+			top, topDepth = dir, depth
+		}
+	}
+	if topDepth < 0 {
+		return "", errors.New("theme.css fehlt im Archiv")
+	}
 	files := map[string][]byte{}
-	top := ""
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
 		}
 		parts := strings.Split(filepath.ToSlash(f.Name), "/")
-		if len(parts) > 1 && top == "" {
-			top = parts[0]
-		}
 		base := strings.ToLower(parts[len(parts)-1])
 		if !themeFileRe.MatchString(base) {
 			continue // fremde Dateien ignorieren
@@ -263,10 +280,13 @@ func InstallThemeZip(zr *zip.Reader, zipName string) (string, error) {
 		}
 		files[base] = data
 	}
-	if files["theme.css"] == nil {
-		return "", errors.New("theme.css fehlt im Archiv")
+	// name = last folder component ("Night Elf/" → "night-elf");
+	// flat zip (top == "") falls back to the archive name.
+	name := ""
+	if top != "" {
+		dir := strings.TrimSuffix(top, "/")
+		name = themeNameFrom(dir[strings.LastIndexByte(dir, '/')+1:])
 	}
-	name := themeNameFrom(top)
 	if name == "" {
 		name = themeNameFrom(strings.TrimSuffix(zipName, ".zip"))
 	}

@@ -51,6 +51,8 @@ auf dem eigenen Host, keine Accounts, kein Premium-Tier.
 
 ## Build & Run
 
+Ausführliche Anleitung inkl. Diensten/Docker: **[INSTALL.md](INSTALL.md)**.
+
 ```sh
 go build -o raidcal.exe ./cmd/raidcal   # Linux: GOOS=linux → raidcal
 cp config.example.yaml config.yaml    # anpassen!

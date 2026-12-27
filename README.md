@@ -52,6 +52,8 @@ stays on your own host, no accounts, no premium tier.
 
 ## Build & Run
 
+Full guide incl. services/Docker: **[INSTALL.md](INSTALL.md)**.
+
 ```sh
 go build -o raidcal ./cmd/raidcal     # Windows: raidcal.exe
 cp config.example.yaml config.yaml  # edit it!

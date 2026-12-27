@@ -23,7 +23,7 @@ for t in "${targets[@]}"; do
   echo ">> ${goos}/${goarch}"
   GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 \
     go build -trimpath -ldflags="-s -w" -o "$dir/$bin" ./cmd/raidcal
-  cp LICENSE README.md README.de.md config.example.yaml "$dir/"
+  cp LICENSE INSTALL.md README.md README.de.md config.example.yaml "$dir/"
   (cd "$OUT" && { [ "$ext" = "zip" ] \
     && { zip -q "raidcal_${V}_${goos}_${goarch}.zip" -r "raidcal_${V}_${goos}_${goarch}" 2>/dev/null \
          || python -m zipfile -c "raidcal_${V}_${goos}_${goarch}.zip" "raidcal_${V}_${goos}_${goarch}"; } \

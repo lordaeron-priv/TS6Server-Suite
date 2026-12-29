@@ -123,7 +123,8 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	pmReply := false // RSVP-Quittungen immer privat
 	switch cmd {
 	case "help":
-		reply = i18n.T(b.lang(), "help")
+		reply = i18n.T(b.lang(), "help",
+			b.cfg.Snapshot().Calendar.ChannelName)
 	case "events", "list":
 		reply = b.cmdEvents()
 	case "event":
@@ -159,12 +160,16 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	case "cancel":
 		reply = b.cmdCancel(args, cldbid, sgs)
 	default:
-		// Modul-Kommandos (onboard !agree o.ae.) — sonst help.
+		// Modul-Kommandos (onboard !agree, !audit o.ae.) — sonst
+		// help. Antwort IMMER per PM: die Hooks liefern persoen-
+		// liche/Admin-Daten, die nicht in den oeffentlichen
+		// Channel gehoeren (auch wenn dort getippt).
 		if b.CmdHook != nil && b.CmdHook(clid, cldbid, nick, sgs,
-			cmd, args, replyFn) {
+			cmd, args, func(l string) { b.q.SendPM(clid, l) }) {
 			return
 		}
-		reply = i18n.T(b.lang(), "help")
+		reply = i18n.T(b.lang(), "help",
+			b.cfg.Snapshot().Calendar.ChannelName)
 	}
 	if pmReply {
 		replyFn = func(l string) { b.q.SendPM(clid, l) }

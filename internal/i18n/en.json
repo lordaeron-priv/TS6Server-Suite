@@ -1,5 +1,5 @@
 {
-  "help": "Commands: !events | !event <id> | !yes !no !maybe [id] [tank|heal|dps] [class] | !rsvp [id] yes|no|maybe [role] [class] [note] | !me | !kalender (web login) | !add | !poll | !help",
+  "help": "Commands via PM to the bot or in the %s channel chat: !events | !event <id> | !yes !no !maybe [id] [tank|heal|dps] [class] | !rsvp [id] yes|no|maybe [role] [class] [note] | !me | !kalender (web login) | !add | !poll | !audit (admin) | !help",
   "no_events": "No upcoming events.",
   "events_header": "Upcoming events:",
   "event_line": "#%d — %s (%s, %d min) — yes: %d",

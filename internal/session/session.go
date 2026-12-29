@@ -122,7 +122,7 @@ func (s *Session) connectOnce() error {
 	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave/
 	// Move-Events) nur wenn ein Modul sie braucht (onboard/
 	// automod/audit); "channel" (Channel-CRUD) nur fuer audit.
-	events := []string{"textprivate", "textchannel"}
+	events := []string{"textprivate", "textchannel", "textserver"}
 	if snap.Features.Onboard || snap.Features.AutoMod ||
 		snap.Features.Audit {
 		events = append(events, "server")

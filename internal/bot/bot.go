@@ -86,11 +86,10 @@ func (b *Bot) RedeemToken(token string) (cldbid, nick string,
 // HandleTextMessage — aus notifytextmessage.
 // targetmode=1: PM an den Bot → Antwort per PM.
 // targetmode=2: Channel-Chat → Antwort in denselben Channel.
+// targetmode=3: Server-Chat (universeller Pfad — jeder User sieht
+// den Server-Chat-Raum) → Antwort per PM (kein Server-Chat-Spam).
 func (b *Bot) HandleTextMessage(props map[string]string) {
 	mode := props["targetmode"]
-	if mode != "1" && mode != "2" {
-		return
-	}
 	msg := strings.TrimSpace(props["msg"])
 	if !strings.HasPrefix(msg, "!") {
 		return
@@ -99,12 +98,13 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	if clid == "" || clid == b.q.SelfClid() {
 		return
 	}
-	// Antwort-Ziel: PM → invoker, Channel → Kalender-Channel
-	// (notify liefert bei targetmode=2 kein target-Feld)
+	// Antwort-Ziel: PM+Server-Chat → invoker per PM, Channel-Chat →
+	// Kalender-Channel (notify liefert bei mode 2|3 kein target).
 	var replyFn func(string)
-	if mode == "1" {
+	switch mode {
+	case "1", "3":
 		replyFn = func(l string) { b.q.SendPM(clid, l) }
-	} else {
+	case "2":
 		cid := props["target"]
 		if cid == "" {
 			cid = b.q.CalCid()
@@ -113,6 +113,8 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 			return
 		}
 		replyFn = func(l string) { b.q.SendChannel(cid, l) }
+	default:
+		return
 	}
 	cldbid, nick, sgs, _ := b.q.ClientDBID(clid)
 	parts := strings.Fields(msg)

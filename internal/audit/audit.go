@@ -100,6 +100,9 @@ func (s *Service) Seed() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Ersetzen statt mergen: nach Reconnect sind alte clids stale
+	// (Server vergibt sie neu → sonst falsche Nick-Aufloesung).
+	s.seen = map[string]ident{}
 	for _, row := range r.Rows {
 		if row["clid"] == "" {
 			continue
@@ -224,6 +227,19 @@ func (s *Service) OnMoved(props map[string]string) {
 	}
 	if v := props["client_nickname"]; v != "" {
 		id.nick = v
+	}
+	// Cache-Miss (z.B. Seed lief ohne ihn): client ist online →
+	// clientinfo nachladen wie in OnEnter.
+	if s.res != nil && id.nick == "" && clid != "" {
+		if db, n, _, ct := s.res.ClientDBID(clid); db != "" {
+			if id.cldbid == "" {
+				id.cldbid = db
+			}
+			id.nick = n
+			if id.ctype == "" {
+				id.ctype = ct
+			}
+		}
 	}
 	if id.ctype == "1" {
 		return

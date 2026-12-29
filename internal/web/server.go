@@ -661,6 +661,7 @@ type vm struct {
 	LoggedIn  bool
 	CanPlan   bool
 	IsAdmin   bool // admin_token-Session (Admin-Center-Zugang)
+	HasAudit  bool // features.audit → /audit-Link im Admin-Center
 	CanEdit   bool
 	Nick      string
 	PublicURL string
@@ -705,6 +706,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	lang := s.langOf(r)
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
+		HasAudit: cfg.Features.Audit,
 		PublicURL: cfg.Web.PublicURL,
 		ThemeCSS:  cfg.Web.ThemeCSS,
 		ThemeCSS2: config.ThemeCSSURL(theme),

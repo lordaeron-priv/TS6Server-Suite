@@ -284,6 +284,12 @@ func (s *Session) PostToChannel(cid string, lines []string) int {
 	if home == "" {
 		home = s.CalCid()
 	}
+	if home == "" {
+		// Kein Ruhe-/Kalender-Channel aufgeloest → aktuelle
+		// Position via whoami merken, sonst bliebe der Client
+		// nach dem Post im Ziel-Channel sitzen (Drift).
+		home = s.selfChannel()
+	}
 	moved := false
 	if cid != "" && cid != home {
 		if r := s.clientMove(cid); !r.OK {
@@ -309,6 +315,16 @@ func (s *Session) PostToChannel(cid string, lines []string) int {
 		}
 	}
 	return sent
+}
+
+// selfChannel = cid des Channels, in dem der Query-Client gerade
+// steht (whoami) — "" bei Fehler. Intern, Caller haelt posMu.
+func (s *Session) selfChannel() string {
+	r := s.Exec(&query.Command{Name: "whoami"})
+	if !r.OK || len(r.Rows) == 0 {
+		return ""
+	}
+	return r.Rows[0]["client_channel_id"]
 }
 
 // ServerGroupAddClient vergibt Servergruppe <sgid> an <cldbid>.

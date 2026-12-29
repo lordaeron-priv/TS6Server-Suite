@@ -91,6 +91,7 @@ type Service struct {
 	lastAlarm time.Time
 	msgs      map[string][]time.Time // clid → Msg-Timestamps
 	warned    map[string]time.Time   // clid → letzte Warnung
+	saSgid    string                 // gecachte "Server Admin"-sgid
 }
 
 func New(cfg *config.Runtime, st *store.Store, res Resolver,
@@ -253,7 +254,7 @@ func (s *Service) alarm(score float64, flagged []Flagged) {
 		"joins", len(flagged), "unknown", unknown)
 	// Online-Admins: clientlist mit Gruppen → IsAdmin ODER
 	// TS-Servergruppe "Server Admin".
-	saSg := serverAdminSgid(s.res)
+	saSg := s.serverAdminSgid()
 	r := s.res.Exec((&query.Command{Name: "clientlist"}).
 		F("-uid").F("-groups"))
 	if !r.OK {
@@ -284,16 +285,24 @@ func (s *Service) alarm(score float64, flagged []Flagged) {
 	}
 }
 
-// serverAdminSgid loest die "Server Admin"-SG einmalig auf
-// ("" wenn nicht gefunden/Query down).
-func serverAdminSgid(res Resolver) string {
-	r := res.Exec(query.Raw("servergrouplist"))
+// serverAdminSgid = sgid der TS-Gruppe "Server Admin" (lazy,
+// gecacht — erfolgreiche Aufloesung bleibt, ein Fehler retried
+// beim naechsten Aufruf). Vorher: servergrouplist-Exec pro
+// Gate-Check — auch pro unberechtigtem !mute-Versuch.
+func (s *Service) serverAdminSgid() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.saSgid != "" {
+		return s.saSgid
+	}
+	r := s.res.Exec(query.Raw("servergrouplist"))
 	if !r.OK {
 		return ""
 	}
 	for _, row := range r.Rows {
 		if strings.EqualFold(row["name"], "server admin") {
-			return row["sgid"]
+			s.saSgid = row["sgid"]
+			return s.saSgid
 		}
 	}
 	return ""
@@ -553,7 +562,7 @@ func (s *Service) OnText(props map[string]string) {
 		}
 		// Admins/Server-Admins nie auto-muten.
 		if s.cfg.Snapshot().IsAdmin(db, sgs) ||
-			inSlice(sgs, serverAdminSgid(s.res)) {
+			inSlice(sgs, s.serverAdminSgid()) {
 			return
 		}
 		// Schon stumm → nicht erneut warnen/muten (Dup-Audit).
@@ -608,7 +617,7 @@ func (s *Service) CmdHook(clid, cldbid, nick string, sgs []string,
 	}
 	l := s.cfg.Snapshot().Bot.Lang
 	if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) &&
-		!inSlice(sgs, serverAdminSgid(s.res)) {
+		!inSlice(sgs, s.serverAdminSgid()) {
 		replyFn(i18n.T(l, "admin_only"))
 		return true
 	}

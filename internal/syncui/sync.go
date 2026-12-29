@@ -209,7 +209,7 @@ func (s *Sync) nextLine() string {
 	}
 	e := evs[0]
 	return fmt.Sprintf("Naechstes Event: %s — %s",
-		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), e.Title)
+		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), bbEscape(e.Title))
 }
 
 // CreateTempChannel legt den Event-Raum an (vom Scheduler gerufen).
@@ -249,24 +249,6 @@ func (s *Sync) DeleteTempChannel(cid int64) {
 	s.q.Exec((&query.Command{Name: "channeldelete"}).
 		P("cid", fmt.Sprint(cid)).
 		P("force", "1"))
-}
-
-// eicon = Event-Icon vor Typ-Fallback (gleiche Regel wie web).
-func eicon(e store.Event) string {
-	if e.Icon != "" {
-		return e.Icon
-	}
-	switch e.Type {
-	case "dungeon":
-		return "🕳"
-	case "pvp":
-		return "⚔"
-	case "social":
-		return "🍺"
-	case "meeting":
-		return "📋"
-	}
-	return "🛡"
 }
 
 // bbEscape — BB-Markup sicher (eckige Klammern neutralisieren).

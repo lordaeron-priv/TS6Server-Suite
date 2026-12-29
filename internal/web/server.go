@@ -348,7 +348,11 @@ func (s *Server) Run() error {
 	}
 	listen := s.cfg.Snapshot().Web.Listen
 	s.log.Info("web-ui", "listen", listen)
-	return http.ListenAndServe(listen, mux)
+	srv := &http.Server{Addr: listen, Handler: mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       90 * time.Second}
+	return srv.ListenAndServe()
 }
 
 // serveIcon = Icons aus dem Embed FS; fehlt die Datei dort, kommt sie

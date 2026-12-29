@@ -545,6 +545,7 @@ func (b *Bot) cmdKalender(clid, cldbid, nick string,
 	token := fmt.Sprintf("%x", buf)
 	cfg := b.cfg.Snapshot()
 	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
 	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
 		expires: time.Now().Add(
 			time.Duration(cfg.Bot.TokenMin) * time.Minute)}
@@ -575,6 +576,7 @@ func (b *Bot) cmdAdmin(clid, cldbid, nick string,
 	rand.Read(buf)
 	token := fmt.Sprintf("%x", buf)
 	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
 	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick,
 		sgs: sgs, admin: true,
 		expires: time.Now().Add(adminTokenTTL)}

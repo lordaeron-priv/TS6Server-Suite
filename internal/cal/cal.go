@@ -68,9 +68,9 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	}
 	var yes, standby, pending, no, maybe, denied []string
 	for _, r := range rsvps {
-		s := r.Name + roleTag(r.Role, r.Class)
+		s := bbSafe(r.Name) + roleTag(r.Role, r.Class)
 		if r.Note != "" {
-			s += " (" + r.Note + ")"
+			s += " (" + bbSafe(r.Note) + ")"
 		}
 		switch {
 		case r.Status == "denied":
@@ -100,6 +100,13 @@ func FormatEvent(lang string, e *store.Event, rsvps []store.RSVP) string {
 	put("⛔", denied)
 	return sb.String()
 }
+
+// bbSafe = BBCode-Neutralisierung fuer User-Text in PM-Listen
+// (Nick/Note mit "[url=...]" waere sonst klickbar beim Empfaenger —
+// gleiche Semantik wie syncui.bbEscape/hooks.bbSafe).
+var bbEscaper = strings.NewReplacer("[", "(", "]", ")")
+
+func bbSafe(s string) string { return bbEscaper.Replace(s) }
 
 // roleTag = Rolle/Klasse als Text hinter dem Namen (" [heal/priest]").
 func roleTag(r, class string) string {

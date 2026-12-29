@@ -259,16 +259,21 @@ func (c *Client) writeLoop(in interface{ Write([]byte) (int, error) }) {
 	}
 }
 
-// dispatchNotify zerlegt eine Notify-Zeile.
+// dispatchNotify zerlegt eine Notify-Zeile. Notifies koennen
+// |-separierte Multi-Rows tragen (Server batcht z.B. Join-/Move-
+// Bursts) — pro Row ein Dispatch, sonst gingen alle bis auf die
+// erste verloren und deren letztes Feld waere verstümmelt.
 func (c *Client) dispatchNotify(line string) {
 	parts := strings.SplitN(line, " ", 2)
 	name := parts[0]
-	var props map[string]string
+	rows := []map[string]string{nil}
 	if len(parts) == 2 {
-		props = parseRow(parts[1])
+		rows = parseRows(parts[1])
 	}
 	if c.NotifyFunc != nil {
-		go c.NotifyFunc(name, props) // Handler nicht im Reader blockieren
+		for _, props := range rows {
+			go c.NotifyFunc(name, props) // nicht im Reader blockieren
+		}
 	}
 }
 

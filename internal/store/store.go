@@ -1237,6 +1237,14 @@ CREATE TABLE IF NOT EXISTS mutes (
   actor_nick TEXT NOT NULL DEFAULT '',
   ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS web_sessions (
+  sid TEXT PRIMARY KEY,
+  cldbid TEXT NOT NULL DEFAULT '',
+  nick TEXT NOT NULL DEFAULT '',
+  sgs TEXT NOT NULL DEFAULT '',
+  admin INTEGER NOT NULL DEFAULT 0,
+  expires INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(ts);
 CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit_events(kind);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
@@ -1275,6 +1283,51 @@ func (s *Store) MuteList() []Mute {
 		out = append(out, m)
 	}
 	return out
+}
+
+// WebSession = persistierte Web-Session (ueberlebt Restarts;
+// der Memory-Cache in web/server.go bleibt der primaere Pfad).
+type WebSession struct {
+	Sid, Cldbid, Nick, Sgs string
+	Admin                  bool
+	Expires                int64
+}
+
+// SessionSave legt/ersetzt eine Web-Session.
+func (s *Store) SessionSave(ws WebSession) error {
+	adm := 0
+	if ws.Admin {
+		adm = 1
+	}
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO web_sessions
+		(sid,cldbid,nick,sgs,admin,expires) VALUES (?,?,?,?,?,?)`,
+		ws.Sid, ws.Cldbid, ws.Nick, ws.Sgs, adm, ws.Expires)
+	return err
+}
+
+// SessionLoad = gespeicherte Session oder nil (fehlt/abgelaufen
+// wird vom Aufrufer geprueft — Expires wird mitgeliefert).
+func (s *Store) SessionLoad(sid string) *WebSession {
+	var ws WebSession
+	var adm int
+	err := s.db.QueryRow(`SELECT sid,cldbid,nick,sgs,admin,expires
+		FROM web_sessions WHERE sid=?`, sid).
+		Scan(&ws.Sid, &ws.Cldbid, &ws.Nick, &ws.Sgs, &adm, &ws.Expires)
+	if err != nil {
+		return nil
+	}
+	ws.Admin = adm != 0
+	return &ws
+}
+
+// SessionDelete loescht eine Web-Session (logout/expired).
+func (s *Store) SessionDelete(sid string) {
+	s.db.Exec(`DELETE FROM web_sessions WHERE sid=?`, sid)
+}
+
+// SessionsPrune entfernt abgelaufene Sessions (Boot-Sweep).
+func (s *Store) SessionsPrune(nowTS int64) {
+	s.db.Exec(`DELETE FROM web_sessions WHERE expires<=?`, nowTS)
 }
 
 // MutesDue = abgelaufene Mutes (until>0 und <= nowTS).

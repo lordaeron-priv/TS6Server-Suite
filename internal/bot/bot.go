@@ -495,9 +495,9 @@ func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, class,
 		status = "denied"
 	}
 	if err := b.st.SetRSVP(&store.RSVP{
-		EventID: id, Cldbid: cldbid, Name: cal.BBSafe(nick),
+		EventID: id, Cldbid: cldbid, Name: cal.BBStrip(nick),
 		State: state, Role: role, Class: class, Status: status,
-		Note:      cal.BBSafe(note),
+		Note:      cal.BBStrip(note),
 		UpdatedTS: time.Now().Unix(),
 	}); err != nil {
 		return "db error"
@@ -651,7 +651,7 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 		return i18n.T(b.lang(), "usage_add")
 	}
 	e := &store.Event{
-		Title:       cal.BBSafe(title),
+		Title:       cal.BBStrip(title),
 		StartTS:     start.Unix(),
 		DurationMin: dur,
 		CreatedBy:   cldbid, // Ersteller-Check (Web) laeuft ueber cldbid
@@ -659,7 +659,7 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 		RemindMin:   b.cfg.Snapshot().Remind.DefaultMin,
 	}
 	if len(parts) > 3 {
-		e.Description = cal.BBSafe(strings.TrimSpace(parts[3]))
+		e.Description = cal.BBStrip(strings.TrimSpace(parts[3]))
 	}
 	// Optional: |<every>|<count> — Serie (7/14/28 Tage × 2..12 Termine)
 	every, count := 0, 0
@@ -709,7 +709,7 @@ func (b *Bot) cmdPoll(args []string, cldbid string) string {
 		}
 		starts = append(starts, t.Unix())
 	}
-	p := &store.Poll{Title: cal.BBSafe(title), CreatedBy: cldbid,
+	p := &store.Poll{Title: cal.BBStrip(title), CreatedBy: cldbid,
 		CreatedTS: time.Now().Unix()}
 	if _, err := b.st.CreatePoll(p, starts); err != nil {
 		return "db error"

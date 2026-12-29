@@ -109,6 +109,48 @@ var bbEscaper = strings.NewReplacer("[", "(", "]", ")")
 
 func BBSafe(s string) string { return bbEscaper.Replace(s) }
 
+// BBStrip = BBCode-Tags beim Schreiben entfernen, Text behalten —
+// "[b]Fett[/b]" → "Fett", "[url=x]Klick[/url]" → "Klick".
+// Klammern ohne Tag-Muster ("[Gruppe A]", "[1d6]") bleiben stehen.
+// Sauberer fuer die Web-Anzeige als BBSafe (keine (b)-Reste).
+func BBStrip(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	isAlpha := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for i := 0; i < len(s); {
+		if s[i] != '[' {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
+		j := i + 1
+		if j < len(s) && s[j] == '/' {
+			j++
+		}
+		k := j
+		if k < len(s) && isAlpha(s[k]) {
+			k++
+			for k < len(s) && (isAlpha(s[k]) || s[k] >= '0' && s[k] <= '9') {
+				k++
+			}
+			if k < len(s) && s[k] == '=' {
+				for k < len(s) && s[k] != ']' {
+					k++
+				}
+			}
+			if k < len(s) && s[k] == ']' {
+				i = k + 1 // komplettes Tag entfernen
+				continue
+			}
+		}
+		b.WriteByte('[') // kein Tag — Klammer als Text behalten
+		i++
+	}
+	return b.String()
+}
+
 // roleTag = Rolle/Klasse als Text hinter dem Namen (" [heal/priest]").
 func roleTag(r, class string) string {
 	switch {

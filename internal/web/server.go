@@ -179,6 +179,7 @@ func New(cfg *config.Runtime, st *store.Store, bot TokenRedeemer,
 		}
 		cfg.ApplySettings(updates)
 	}
+	st.SessionsPrune(time.Now().Unix())
 	return s, nil
 }
 
@@ -487,16 +488,37 @@ func (s *Server) getSession(r *http.Request) (session, bool) {
 		return session{}, false
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	se, ok := s.sessions[c.Value]
-	if !ok {
-		return session{}, false
+	s.mu.Unlock()
+	if ok {
+		if time.Now().After(se.expires) {
+			s.mu.Lock()
+			delete(s.sessions, c.Value)
+			s.mu.Unlock()
+			s.st.SessionDelete(c.Value)
+			return session{}, false
+		}
+		return se, true
 	}
-	if time.Now().After(se.expires) {
-		delete(s.sessions, c.Value) // expired → ausraeumen
-		return session{}, false
+	// Memory-Miss: DB-Fallback — Sessions ueberleben Restarts.
+	if ws := s.st.SessionLoad(c.Value); ws != nil {
+		exp := time.Unix(ws.Expires, 0)
+		if time.Now().After(exp) {
+			s.st.SessionDelete(c.Value)
+			return session{}, false
+		}
+		var sgs []string
+		if ws.Sgs != "" {
+			sgs = strings.Split(ws.Sgs, ",")
+		}
+		se = session{cldbid: ws.Cldbid, nick: ws.Nick,
+			sgs: sgs, admin: ws.Admin, expires: exp}
+		s.mu.Lock()
+		s.sessions[c.Value] = se
+		s.mu.Unlock()
+		return se, true
 	}
-	return se, true
+	return session{}, false
 }
 
 func (s *Server) newSession(w http.ResponseWriter, se session) {
@@ -507,6 +529,13 @@ func (s *Server) newSession(w http.ResponseWriter, se session) {
 	s.mu.Lock()
 	s.sessions[sid] = se
 	s.mu.Unlock()
+	if err := s.st.SessionSave(store.WebSession{
+		Sid: sid, Cldbid: se.cldbid, Nick: se.nick,
+		Sgs: strings.Join(se.sgs, ","), Admin: se.admin,
+		Expires: se.expires.Unix(),
+	}); err != nil {
+		s.log.Error("session save", "err", err)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: "rc_session", Value: sid, Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
@@ -643,6 +672,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		delete(s.sessions, c.Value)
 		s.mu.Unlock()
+		s.st.SessionDelete(c.Value)
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -704,9 +734,9 @@ func (s *Server) doRsvp(se session, e *store.Event, state, role,
 		return fmt.Errorf("banned")
 	}
 	rv := &store.RSVP{
-		EventID: e.ID, Cldbid: se.cldbid, Name: cal.BBSafe(se.nick),
+		EventID: e.ID, Cldbid: se.cldbid, Name: cal.BBStrip(se.nick),
 		State: state, Role: role, Class: class,
-		Note:      cal.BBSafe(note),
+		Note:      cal.BBStrip(note),
 		UpdatedTS: time.Now().Unix(),
 	}
 	if state == "yes" {
@@ -1143,8 +1173,8 @@ func (s *Server) pollCreate(w http.ResponseWriter, r *http.Request) {
 		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
 	}
-	p := &store.Poll{Title: cal.BBSafe(title),
-		Description: cal.BBSafe(
+	p := &store.Poll{Title: cal.BBStrip(title),
+		Description: cal.BBStrip(
 			strings.TrimSpace(r.FormValue("description"))),
 		CreatedBy: se.cldbid, CreatedTS: time.Now().Unix()}
 	if _, err := s.st.CreatePoll(p, starts); err != nil {
@@ -1996,7 +2026,7 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	if e == nil {
 		e = &store.Event{CreatedTS: time.Now().Unix()}
 	}
-	e.Title = cal.BBSafe(title)
+	e.Title = cal.BBStrip(title)
 	if t := r.FormValue("type"); slices.Contains(EventTypes, t) {
 		e.Type = t
 	}
@@ -2006,7 +2036,7 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	}
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
-	e.Description = cal.BBSafe(
+	e.Description = cal.BBStrip(
 		strings.TrimSpace(r.FormValue("description")))
 	e.ChannelName = strings.TrimSpace(r.FormValue("channel_name"))
 	e.TempChannel = r.FormValue("temp_channel") == "on"

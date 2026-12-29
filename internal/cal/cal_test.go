@@ -101,3 +101,22 @@ func TestFormatEvent(t *testing.T) {
 		t.Errorf("cancelled-Event ohne RSVPs falsch formatiert:\n%s", out2)
 	}
 }
+
+func TestBBStrip(t *testing.T) {
+	cases := map[string]string{
+		"[b]Fett[/b] Raid":          "Fett Raid",
+		"[url=https://x]KLICK[/url]": "KLICK",
+		"[color=#ff0]gelb[/color]":   "gelb",
+		"[img]pic.png[/img]":         "pic.png",
+		"[Gruppe A] trifft sich":     "[Gruppe A] trifft sich",
+		"Wuerfel [1d6]":              "Wuerfel [1d6]",
+		"[b]unclosed":                "unclosed",
+		"plain text":                 "plain text",
+		"[b][i]nested[/i][/b]":       "nested",
+	}
+	for in, want := range cases {
+		if got := BBStrip(in); got != want {
+			t.Errorf("BBStrip(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

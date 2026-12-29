@@ -128,6 +128,7 @@ func (b *Bot) ActionLinks(cldbid, nick string, sgs []string,
 		expires: time.Now().Add(actionTokenTTL)}
 	ty, tm, tn := mint(), mint(), mint()
 	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
 	b.tokens[ty], b.tokens[tm], b.tokens[tn] = lt, lt, lt
 	b.tokMu.Unlock()
 	base := fmt.Sprintf("%s/auth?e=%d", pub, eventID)
@@ -177,11 +178,7 @@ func (b *Bot) RedeemToken(token string) (cldbid, nick string,
 	b.tokMu.Lock()
 	defer b.tokMu.Unlock()
 	now := time.Now()
-	for t, w := range b.tokens {
-		if now.After(w.expires) {
-			delete(b.tokens, t)
-		}
-	}
+	b.sweepExpired(now)
 	lt, found := b.tokens[token]
 	if !found {
 		return "", "", nil, false
@@ -198,17 +195,24 @@ func (b *Bot) RedeemTokenFor(token, nick string) (cldbid,
 	b.tokMu.Lock()
 	defer b.tokMu.Unlock()
 	now := time.Now()
-	for t, w := range b.tokens {
-		if now.After(w.expires) {
-			delete(b.tokens, t)
-		}
-	}
+	b.sweepExpired(now)
 	lt, found := b.tokens[token]
 	if !found || !strings.EqualFold(lt.nick, nick) {
 		return "", "", nil, false
 	}
 	delete(b.tokens, token)
 	return lt.cldbid, lt.nick, lt.sgs, true
+}
+
+// sweepExpired entfernt verfallene Einmal-Tokens. Muss unter
+// tokMu laufen — aufgerufen aus Redeem* und beim Minten von
+// Aktions-Links (kein unbounded Wachstum bei Nicht-Klickern).
+func (b *Bot) sweepExpired(now time.Time) {
+	for t, w := range b.tokens {
+		if now.After(w.expires) {
+			delete(b.tokens, t)
+		}
+	}
 }
 
 // HandleTextMessage — aus notifytextmessage.

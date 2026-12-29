@@ -560,7 +560,8 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			(a == "yes" || a == "maybe" || a == "no") {
 			s.doRsvp(se, e, a, "", "", "")
 		}
-		http.Redirect(w, r, "/e/"+q.Get("e"), http.StatusSeeOther)
+		http.Redirect(w, r, "/e/"+strconv.FormatInt(eid, 10),
+			http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -1665,8 +1666,12 @@ func (s *Server) communityMemberkey(w http.ResponseWriter,
 	r *http.Request) {
 	se, _ := s.getSession(r)
 	guest := strings.TrimSpace(r.FormValue("cldbid"))
+	if guest == "" {
+		s.err(w, r, "err.invalid", http.StatusBadRequest)
+		return
+	}
 	key, pmSent, err := s.Community.MemberKey(guest, se.cldbid, se.nick)
-	if guest == "" || err != nil {
+	if err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
 	}

@@ -161,9 +161,24 @@ func (s *Session) CalCid() string {
 func (s *Session) SetCalCid(cid string) { s.calCid.Store(cid) }
 
 // SendChannel sendet Text in einen Channel (targetmode=2).
+// ACHTUNG (TS6, help sendtextmessage): bei targetmode=2|3 wird
+// `target` ignoriert — die Nachricht geht IMMER in den Channel,
+// in dem der Query-Client gerade sitzt. Fuer Fremd-Channel vorher
+// ClientMove noetig.
 func (s *Session) SendChannel(cid, msg string) query.Result {
 	return s.Exec((&query.Command{Name: "sendtextmessage"}).
 		P("targetmode", "2").P("target", cid).P("msg", msg))
+}
+
+// ClientMove zieht den Query-Client in einen anderen Channel.
+func (s *Session) ClientMove(cid string) query.Result {
+	me := s.SelfClid()
+	if me == "" {
+		return query.Result{Code: -11,
+			Message: query.ErrDropped.Error()}
+	}
+	return s.Exec((&query.Command{Name: "clientmove"}).
+		P("clid", me).P("cid", cid))
 }
 
 // ChannelCid loest einen Channel-Namen auf die cid auf

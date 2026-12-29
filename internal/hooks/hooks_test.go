@@ -16,16 +16,21 @@ func testLog() *slog.Logger {
 }
 
 type fakeQ struct {
-	sent []string
-	cids map[string]string
+	sent  []string
+	moves []string
+	cids  map[string]string
 }
 
 func (f *fakeQ) SendChannel(cid, msg string) query.Result {
 	f.sent = append(f.sent, cid+"|"+msg)
-	return query.Result{Code: 0}
+	return query.Result{OK: true, Code: 0}
 }
 func (f *fakeQ) ChannelCid(name string) string { return f.cids[name] }
 func (f *fakeQ) CalCid() string                { return "42" }
+func (f *fakeQ) ClientMove(cid string) query.Result {
+	f.moves = append(f.moves, cid)
+	return query.Result{OK: true, Code: 0}
+}
 
 func svc(t *testing.T, feeds []config.FeedConf) (*Service, *fakeQ) {
 	t.Helper()
@@ -100,6 +105,10 @@ func TestPostResolvesChannel(t *testing.T) {
 	s.post(s.feeds["nochan"], []string{"y"})
 	if len(q.sent) != 2 || q.sent[0] != "7|x" || q.sent[1] != "42|y" {
 		t.Fatalf("sent=%v", q.sent)
+	}
+	// Fremd-Channel = move hin (7) + zurueck (42); Heimat = kein Move
+	if len(q.moves) != 2 || q.moves[0] != "7" || q.moves[1] != "42" {
+		t.Fatalf("moves=%v", q.moves)
 	}
 }
 

@@ -20,6 +20,7 @@ type QueryAPI interface {
 	SendChannel(cid, msg string) query.Result
 	ChannelCid(name string) string
 	CalCid() string
+	ClientMove(cid string) query.Result
 }
 
 type feed struct {
@@ -29,12 +30,13 @@ type feed struct {
 
 // Service verwaltet die konfigurierten Feeds.
 type Service struct {
-	cfg   *config.Runtime
-	st    *store.Store
-	q     QueryAPI
-	log   *slog.Logger
-	mu    sync.Mutex // schuetzt feed.cid
-	feeds map[string]*feed
+	cfg    *config.Runtime
+	st     *store.Store
+	q      QueryAPI
+	log    *slog.Logger
+	mu     sync.Mutex // schuetzt feed.cid
+	postMu sync.Mutex // serialisiert ALLE Channel-Posts (Move-Atomik)
+	feeds  map[string]*feed
 }
 
 func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
@@ -66,9 +68,11 @@ func (s *Service) channelCid(f *feed) string {
 }
 
 // post sendet fertig formatierte Zeilen in den Feed-Channel —
-// true = alles raus. Bei Fehlschlag wird der cid-Cache verworfen
-// (Channel koennte umbenannt worden sein) — naechster Post loest
-// neu auf.
+// true = alles raus. TS6 ignoriert `target` bei targetmode=2:
+// Posts gehen in den Channel, in dem der Query-Client SITZT.
+// Fremd-Channel → clientmove hin, posten, clientmove zurueck
+// (serialisiert ueber postMu — parallele Feeds duerfen die
+// Position nicht racen).
 func (s *Service) post(f *feed, lines []string) bool {
 	cid := s.channelCid(f)
 	if cid == "" {
@@ -76,6 +80,19 @@ func (s *Service) post(f *feed, lines []string) bool {
 			"feed", f.Name, "channel", f.Channel)
 		return false
 	}
+	home := s.q.CalCid()
+	s.postMu.Lock()
+	defer s.postMu.Unlock()
+	moved := false
+	if home != cid {
+		if r := s.q.ClientMove(cid); !r.OK {
+			s.log.Warn("feed-post: move zu channel fehlgeschlagen",
+				"feed", f.Name, "cid", cid, "err", r.Message)
+			return false
+		}
+		moved = true
+	}
+	ok := true
 	for _, l := range lines {
 		if r := s.q.SendChannel(cid, l); !r.OK {
 			s.mu.Lock()
@@ -83,10 +100,18 @@ func (s *Service) post(f *feed, lines []string) bool {
 			s.mu.Unlock()
 			s.log.Warn("feed-post fehlgeschlagen",
 				"feed", f.Name, "err", r.Message)
-			return false
+			ok = false
+			break
 		}
 	}
-	return true
+	// zurueck in den Heimat-Channel (Kalender-Notify + Bedienung)
+	if moved && home != "" {
+		if r := s.q.ClientMove(home); !r.OK {
+			s.log.Warn("feed-post: rueck-move fehlgeschlagen",
+				"home", home, "err", r.Message)
+		}
+	}
+	return ok
 }
 
 // Handle = HTTP-Endpoint POST /hooks/{name} (Push-Feeds, z.B.

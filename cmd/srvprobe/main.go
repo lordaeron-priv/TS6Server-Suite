@@ -97,8 +97,22 @@ func main() {
 			}
 		}
 	}
-	// Muted-Gruppe anlegen (einmalig) + talk_power=-1
+	// Muted-Gruppe anlegen (einmalig) + talk_power=-1 —
+	// existiert schon eine Gruppe namens "Muted", nur melden
+	// (kein zweites Anlegen bei Re-Run).
 	fmt.Println("--- create Muted ---")
+	exists := false
+	if gl := q.Exec(query.Raw("servergrouplist")); gl.OK {
+		for _, row := range gl.Rows {
+			if strings.EqualFold(row["name"], "muted") {
+				fmt.Println("  exists: sgid=" + row["sgid"])
+				exists = true
+			}
+		}
+	}
+	if exists {
+		return
+	}
 	r = q.Exec(query.Raw("servergroupadd name=Muted type=0"))
 	if r.OK && len(r.Rows) > 0 {
 		fmt.Println("  sgid:", r.Rows[0]["sgid"])

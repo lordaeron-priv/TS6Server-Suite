@@ -82,6 +82,12 @@ onboard:
 # (admin sessions only), searchable + CSV/JSON export.
 audit:
   retention_days: 180            # entries older than N days are purged
+  feed_channel: ""               # optional channel name — loud events
+                                 # (kicks/bans/grants/channel-CRUD/
+                                 # serveredit/raid/mute) are posted
+                                 # there as BB lines (mod-log style)
+  feed_kinds: ""                 # csv of kinds for the feed
+                                 # ("" = built-in default set)
 
 # AutoMod (features.automod must be true): raid detector (dormant
 # insurance — join-rate alarm → admin PMs + /automod batch actions)

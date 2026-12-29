@@ -1,11 +1,12 @@
 # Installation
 
-This guide takes a TS6 server + a host machine to a running raidcal
-daemon. Estimated effort: ~15 minutes.
+This guide takes a TS6 server + a host machine to a running
+TS6Server-Suite daemon. Estimated effort: ~15 minutes plus whatever
+modules you switch on.
 
-> **Beta note:** TeamSpeak 6 is currently in beta. This bot uses only
+> **Beta note:** TeamSpeak 6 is currently in beta. The suite uses only
 > the documented SSH ServerQuery interface — future server releases may
-> change behavior. The bot warns you in its log and admin center when
+> change behavior. The suite warns you in its log and admin center when
 > the beta license approaches expiry (currently **2027-02-01**) or a
 > new server release appears.
 
@@ -19,55 +20,52 @@ On the **TS6 server** you need:
   server-query admin UI) or a dedicated query account.
 - The bot host's IP in the server's **`query_ip_allowlist.txt`** —
   otherwise repeated connects get flood-banned.
-- The query account needs permissions for:
-  `channelcreate`, `channeledit`, `channeldelete`,
-  `sendtextmessage`, `messagesend`, `clientpoke`,
-  `servernotifyregister`, `clientlist`, `clientdbinfo`, `clientinfo`.
 
-On the **bot host**: any Linux (amd64/arm64) or Windows (amd64) machine
-that can reach the TS6 server on port 10022. No database server, no
-runtime dependencies — raidcal is a single static binary.
+The query account needs permissions for:
+
+```
+Always:        clientlist clientinfo clientdbinfo channellist
+               channelinfo whoami version servergrouplist
+               sendtextmessage messagesend clientpoke
+               servernotifyregister clientmove
+               channelcreate channeledit channeldelete
+onboard:       servergroupaddclient privilegekeyadd
+audit:         (no extra commands — notifies only)
+automod:       servergroupaddclient servergroupdelclient
+               clientkick banadd
+```
+
+On the **bot host**: any machine that can reach the TS6 server on port
+10022. No database server, no runtime dependencies — the suite is a
+single static binary. The shipped release targets **Windows/amd64**;
+Linux builds and packaging live on the `linux` branch.
 
 ## 2. Get the binary
 
 **Release download (recommended):**
 
-Download the current `raidcal_<version>_linux_amd64.tar.gz` asset from the
-[releases page](https://github.com/lordaeron-priv/ts6-calbot/releases), then:
+Download the current `suite_<version>_windows_amd64.zip` asset from the
+[releases page](https://github.com/lordaeron-priv/TS6Server-Suite/releases)
+and extract it — it contains `suite.exe`, `config.example.yaml`, docs
+and the license.
+
+**Build from source** (Go ≥ 1.25, no CGO):
 
 ```sh
-tar xzf raidcal_<version>_linux_amd64.tar.gz
-cd raidcal_<version>_linux_amd64
-# → raidcal + config.example.yaml + README/LICENSE + packaging/systemd/
-```
-
-Use `linux_arm64` instead of `linux_amd64` on ARM64 machines. Linux
-release archives are packaged with the executable bit preserved; no
-manual `chmod +x` should be necessary. (The old `v0.1.0` archives were
-an exception — if you deliberately use that release, run `chmod +x
-raidcal` after unpacking.)
-
-Windows: download `raidcal_<version>_windows_amd64.zip` from the
-[releases page](https://github.com/lordaeron-priv/ts6-calbot/releases)
-and extract it — same layout.
-
-**Build from source** (Go ≥ 1.26, validated with Go 1.27.5, no CGO):
-
-```sh
-git clone https://github.com/lordaeron-priv/ts6-calbot.git
-cd ts6-calbot
-go build -trimpath -o raidcal ./cmd/raidcal   # Windows: raidcal.exe
+git clone https://github.com/lordaeron-priv/TS6Server-Suite.git
+cd TS6Server-Suite
+go build -trimpath -o suite.exe ./cmd/suite   # Linux: GOOS=linux -o suite
 ```
 
 ## 3. Configure
 
 ```sh
-cp config.example.yaml config.yaml
-$EDITOR config.yaml
+cp config.example.yaml suite.yaml
+$EDITOR suite.yaml
 ```
 
 Required fields (see the comments in `config.example.yaml` for all
-options — themes, admins/planners, reminders, license watch, …):
+options):
 
 ```yaml
 query:
@@ -79,28 +77,38 @@ query:
   hostkey_sha256: ""      # ← keep empty for the first connect (TOFU)
 
 bot:
-  name: "RaidKalender"
+  name: "TS6Suite"
   lang: "de"              # de|en — bot replies + web UI default
+  home_channel: ""        # channel the bot sits in ("" = calendar ch.)
 
 web:
   listen: ":8090"         # "" disables the web UI
   admin_token: "…"        # admin-center login — set something strong!
+  public_url: ""          # externally reachable URL for login links
 ```
 
-`config.yaml` contains secrets — keep it out of version control (the
-repo's `.gitignore` already covers it). On shared Unix hosts it should
-not be world-readable.
+Then pick your modules:
+
+```yaml
+features:
+  calendar: true          # the raid/event calendar core
+  webhooks: false         # GitHub/RSS feeds → channel posts
+  onboard: false          # welcome PM + rules + member gating
+  audit: false            # server event log + /audit page
+  automod: false          # mute toolbox + raid detector
+```
+
+`suite.yaml` contains secrets — keep it out of version control (the
+repo's `.gitignore` already covers it).
 
 ## 4. First start — pin the host key
 
-For a manual first start:
-
 ```sh
-./raidcal -config config.yaml
+./suite.exe -config suite.yaml
 ```
 
 Watch the log: on the **first connect** the SSH host-key fingerprint
-is printed, e.g.
+is printed:
 
 ```
 … host-key fingerprint sha256=AbCdEf…  (pin via query.hostkey_sha256)
@@ -109,193 +117,171 @@ is printed, e.g.
 Stop the daemon, paste that value into `hostkey_sha256`, start again.
 Now the connection is pinned (TOFU) — a changed key will refuse to
 connect instead of silently trusting it. The trailing Base64 padding
-(`=`) is optional: values copied from RaidCal's log, `ssh-keygen` or
-`ssh-keyscan` all match the same key. If the first run happens as a
-systemd or Docker service, the same fingerprint appears in the service
-logs.
+(`=`) is optional.
 
 Verify it works:
 
-- The bot appears as a query client on the TS6 server (client list /
-  query list).
-- The calendar channel (default `📅 Kalender`) is created on the server.
+- The bot appears as a query client on the TS6 server.
+- The calendar channel (default `📅 Kalender`) is created.
 - `http://<host>:8090` shows the public calendar.
 
-## 5. Admin center & first event
+## 5. Module setup
 
-- `/admin` ← login with `admin_token` → settings overlay (theme,
-  language, admins/planners, token TTL, **license watch**), templates,
-  bans, theme zip-upload.
-- Users log in via `!kalender` (PM to the bot in TS → one-time token
-  link). `web.public_url` controls which URL that link points to —
-  set it if the UI is reached via DNS/port-forward.
-- First event: `/new` in the UI, or as a planner in TS:
-  `!add Raid-Abend|2027-01-10 19:30|150|ICC 25er`
+### calendar (default on)
 
-## 6. Run as a service
+Creates `calendar.channel_name` on first render. Planners/admins are
+configured via `calendar.planners` / `calendar.admins` (cldbid or
+`sg:<sgid>` lists). Users log into the web UI via `!kalender`.
 
-### systemd (Linux)
+### webhooks
 
-The repository and Linux release archives contain a hardened reference
-unit at `packaging/systemd/raidcal.service`. It uses:
+Set `features.webhooks: true` and define `webhooks.feeds`:
 
-- a dedicated unprivileged `raidcal` user
-- the binary in `/opt/raidcal/`
-- the secret configuration in `/etc/raidcal/config.yaml`
-- mutable state in `/var/lib/raidcal/`
-- `StateDirectory=raidcal` plus systemd filesystem hardening
+- **github**: gives you `POST /hooks/<name>` on the web listener —
+  the host must be reachable from GitHub (port forward / reverse
+  proxy). Set the same `secret` in the GitHub webhook config.
+  Events posted: push / pull_request / release / issues.
+- **rss**: poller with `interval_min`; first successful fetch only
+  seeds the dedupe table (no backlog spam).
 
-Install it like this (adjust the `nologin` path if your distribution
-uses `/sbin/nologin`):
+Posts go to each feed's `channel` (created manually or leave `""`
+for the calendar channel).
 
-```sh
-# Create the service user once. --no-create-home is intentional:
-# systemd's StateDirectory creates /var/lib/raidcal with the right owner.
-sudo useradd --system --no-create-home \
-  --home-dir /var/lib/raidcal --shell /usr/sbin/nologin raidcal
+### onboard
 
-sudo install -d -m 0755 /opt/raidcal /etc/raidcal
-sudo install -m 0755 raidcal /opt/raidcal/raidcal
-sudo install -m 0600 -o raidcal -g raidcal \
-  config.yaml /etc/raidcal/config.yaml
-sudo install -m 0644 packaging/systemd/raidcal.service \
-  /etc/systemd/system/raidcal.service
-
-sudo systemctl daemon-reload
-sudo systemctl enable --now raidcal
-journalctl -u raidcal -f
+```yaml
+onboard:
+  mode: "agree"           # !agree records rules acceptance
+  member_group: <sgid>    # your member server group (servergrouplist)
+  lobby_channel: ""       # optional "X joined / became member" posts
 ```
 
-The unit starts `/opt/raidcal/raidcal -config /etc/raidcal/config.yaml`
-with `WorkingDirectory=/var/lib/raidcal`. Therefore the default relative
-`db_path: "raidcal.db"` becomes `/var/lib/raidcal/raidcal.db`, and
-runtime theme/icon data lives under `/var/lib/raidcal/data/`.
+Member grant is deliberately an admin gate — guests stay guests until
+`!vouch` reaches its quorum, `!approve` grants directly, or
+`!memberkey` PMs a privilege key. `/community` mirrors the same
+actions for the browser.
 
-After editing the configuration:
+### audit
 
-```sh
-sudoedit /etc/raidcal/config.yaml
-sudo systemctl restart raidcal
+```yaml
+audit:
+  retention_days: 180
+  feed_channel: ""        # optional channel name for loud events
+                          # (kicks/bans/grants/channel-CRUD/serveredit)
+  feed_kinds: ""          # csv override of the default kind set
 ```
+
+Read the log at `/audit` (admin session required), filter by kind or
+free text, export CSV/JSON. `!audit` pulls the last 10 into a PM.
+
+### automod
+
+```yaml
+automod:
+  muted_group: <sgid>     # create a "Muted" server group with
+                          # i_client_talk_power = -1 first
+  mute_min: 60            # default mute duration
+  raid_joins: 8           # weighted joins in raid_window → alarm
+  raid_window: 60
+  known_factor: 30        # weight % for known (welcomed) users
+  flood_msgs: 8           # msgs in flood_window → warn → mute
+  flood_window: 30
+  words: ""               # banned words csv
+```
+
+The raid detector is a *detector + batch toolbox*, not a bouncer: on
+alarm it PMs online admins (one-click link → `/automod`) and collects
+the unknown joiners — kick/ban happens per click on the page.
+Thresholds are also editable at runtime in `/admin` → settings.
+
+**Honest limits:** a query client cannot see PMs between users, cannot
+delete chat lines, and `channel_maxclients` + the server-side
+antiflood already cover the biggest abuse vectors — automod adds
+detection speed and the batch/mute layer, nothing more.
+
+## 6. Admin entry
+
+Two doors into the admin center:
+
+- `admin_token` on `/login` — the bootstrap/emergency path (works
+  even when the query connection is down; sessions carry no TS
+  identity)
+- `!admin` PM to the bot — gated by `calendar.admins` or the TS
+  group *Server Admin*; the session carries your TS identity, so the
+  audit log shows real actors
+
+## 7. Run as a service
 
 ### Windows service (nssm)
 
 ```bat
-nssm install raidcal "C:\raidcal\raidcal.exe" "-config C:\raidcal\config.yaml"
-nssm set raidcal AppDirectory "C:\raidcal"
-nssm set raidcal AppStdout "C:\raidcal\raidcal.log"
-nssm set raidcal AppStderr "C:\raidcal\raidcal.log"
-nssm start raidcal
+nssm install ts6suite "C:\ts6suite\suite.exe" "-config C:\ts6suite\suite.yaml"
+nssm set ts6suite AppDirectory "C:\ts6suite"
+nssm set ts6suite AppStdout "C:\ts6suite\suite.log"
+nssm set ts6suite AppStderr "C:\ts6suite\suite.log"
+nssm start ts6suite
 ```
 
-(Native scheduled task works too — nssm just restarts on crash.)
+(A native scheduled task at boot works too — nssm just restarts on
+crash.)
 
-### Docker
+### Linux
 
-The repository contains a production-oriented `Dockerfile`. It builds a
-static binary in a Go 1.27.5 container and copies it into a minimal
-`scratch` runtime image together with the two things a bare scratch
-image does not provide but raidcal needs:
+Binaries, the hardened systemd unit and the Dockerfile are maintained
+on the **`linux` branch** — the `main` branch ships the Windows track
+(`release.sh` → `dist/suite_<ver>_windows_amd64.zip`).
 
-- CA certificates for HTTPS (`api.github.com`, `softres.it`)
-- timezone data for correct local raid times and DST handling
-
-The container runs as the unprivileged numeric user/group `65532` and
-uses `/var/lib/raidcal` as its working/state directory.
-
-Build from source:
-
-```sh
-git clone https://github.com/lordaeron-priv/ts6-calbot.git
-cd ts6-calbot
-docker build -t raidcal:local .
-```
-
-Install the configuration so UID/GID `65532` can read it without making
-it world-readable:
-
-```sh
-sudo install -d -m 0755 /etc/raidcal
-sudo install -m 0600 -o 65532 -g 65532 \
-  config.yaml /etc/raidcal/config.yaml
-```
-
-Run it with a named volume for the SQLite database and runtime data:
-
-```sh
-docker volume create raidcal-data
-docker run -d --name raidcal --restart unless-stopped \
-  -p 8090:8090 \
-  -e TZ=Europe/Berlin \
-  -v /etc/raidcal/config.yaml:/etc/raidcal/config.yaml:ro \
-  -v raidcal-data:/var/lib/raidcal \
-  raidcal:local
-```
-
-Notes:
-
-- `TZ` is optional but recommended. The image contains the IANA
-  timezone database, so e.g. `Europe/Berlin` correctly follows CET/CEST.
-- The default relative `db_path: "raidcal.db"` resolves to
-  `/var/lib/raidcal/raidcal.db` inside the container. Do not use the
-  old `/data` path unless you also change the volume mount accordingly.
-- If you reuse a volume that was previously written as root, fix its
-  ownership once, e.g.
-  `docker run --rm -v raidcal-data:/data alpine:3.23 chown -R 65532:65532 /data`.
-- Use `-p 127.0.0.1:8090:8090` instead of `-p 8090:8090` if the web UI
-  should only be reachable through a local reverse proxy.
-- The runtime image is intentionally minimal (`scratch`): there is no
-  shell and no package manager inside. Use `docker logs raidcal` for
-  debugging and rebuild the image for updates.
-
-## 7. Data, backup, upgrades
+## 8. Data, backup, upgrades
 
 Mutable layout inside the service working directory:
 
 ```
-raidcal.db             # SQLite — ALL state (events, RSVPs, settings)
+suite.db               # SQLite — ALL state (events, RSVPs, settings,
+                       # mutes, audit log, feed dedupe, welcomes)
 data/themes/<name>/    # admin-installed themes (zip upload)
 data/icons/            # custom event icons (<name>.jpg)
 ```
 
-Recommended locations:
-
-- systemd: `/var/lib/raidcal/`
-- Docker: inside the `raidcal-data` volume at `/var/lib/raidcal/`
-- manual execution: the process working directory
-
-**Backup**: copy `raidcal.db` plus `data/` if you use uploaded themes or
+**Backup**: copy `suite.db` plus `data/` if you use uploaded themes or
 custom icons. While the daemon is running, use a consistent SQLite
-snapshot, e.g. `sqlite3 raidcal.db ".backup raidcal-backup.db"` or
+snapshot, e.g. `sqlite3 suite.db ".backup suite-backup.db"` or
 `VACUUM INTO`. A simple stop/copy/start backup is also fine for small
-installations. For Docker, stop the container first or mount the volume
-into a temporary backup container — the runtime image itself has no
-shell or SQLite CLI.
+installations.
 
-**Upgrade**: stop → replace binary or image → start. SQLite migrations
-run on boot. Check `journalctl -u raidcal` or `docker logs raidcal` for
-`license check` + `query-session`.
+**Upgrade**: stop → replace binary → start. SQLite migrations run on
+boot. Check the log for `query-session steht` + `license check`.
 
-**Uninstall**: remove binary + config + `raidcal.db` + `data/`; delete
-the query account and allowlist entry on the TS6 server. For systemd,
-also disable/remove `raidcal.service`; for Docker, remove the container
-and its volume.
+**Uninstall**: remove binary + config + `suite.db` + `data/`; delete
+the query account and allowlist entry on the TS6 server; remove the
+nssm service (`nssm remove ts6suite`).
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
-| `error id=256` command not found | Old TS3-only command usage — bot is TS6-only (SSH :10022, not telnet :10011) |
+| `error id=256` command not found | Old TS3-only command usage — suite is TS6-only (SSH :10022, not telnet :10011) |
 | Connect closes / flood ban | Bot IP missing in `query_ip_allowlist.txt`; also lower `query.throttle_ms` load by raising the value |
 | Host-key error after server reinstall | TS6 host key changed — clear `hostkey_sha256`, re-pin (TOFU) |
-| `error id=2568` insufficient permissions | Query account lacks a right from the list in §1 |
+| `error id=2568` insufficient permissions | Query account lacks a right from the list in §1 (incl. module extras like `servergroupaddclient` or `banadd`) |
 | No PM reminders | `sendtextmessage`/`messagesend` permission, or recipient offline → bot falls back to offline messages |
-| `upstream release check failed` | No internet access or missing CA certificates for github.com — use the provided Docker image or install/copy CA roots |
-| Wrong raid times in a container | Missing timezone data or `TZ` — the provided image contains zoneinfo; set e.g. `-e TZ=Europe/Berlin` |
-| Docker cannot write `raidcal.db` | The volume is owned by root or another UID — chown it to `65532:65532` |
+| Welcome PMs missing / doubling | `onboard.cooldown_h` window, or the joiner is already in `member_group` (skipped by design) |
+| `!mute` does nothing | `automod.muted_group` = 0 or the sgid points to a group without `i_client_talk_power` |
+| Raid alarm never fires | Threshold too high for your server size — lower `raid_joins`/`known_factor` in `/admin` settings |
+| GitHub webhook silent | Endpoint unreachable (port forward) or wrong `secret` — GitHub shows the failing deliveries |
+| `upstream release check failed` | No internet access or missing CA certificates for github.com |
 | Web login link points nowhere | Set `web.public_url` to the externally reachable address |
 
 Daemon logs go to stderr — add `-debug` for raw ServerQuery lines
-(`./raidcal -debug 2>>raidcal.log` for a manual installation, append
-`-debug` to a temporary `docker run` command, or add it to the systemd
-`ExecStart` line temporarily).
+(`suite.exe -debug 2>>suite.log`, or append `-debug` to the nssm
+arguments temporarily).
+
+`cmd/srvprobe` is a small diagnostic/setup tool shipped in the repo —
+it connects once, prints server flags (password flag, maxclients,
+antiflood values), the servergrouplist (sgid lookup for
+`muted_group`/`member_group`), channel ids — and creates the
+**Muted** server group with `i_client_talk_power=-1` if none exists
+(the group automod needs):
+
+```sh
+go run ./cmd/srvprobe
+```

@@ -1,78 +1,77 @@
-# TS6Server-Suite (private incubation)
+# TS6Server-Suite
 
 > **Private fork of [ts6-calbot](https://github.com/lordaeron-priv/ts6-calbot)** —
-> community suite for TS6 servers in incubation. The calendar below stays
-> feature module #1; community modules (webhooks → channels, onboarding,
-> audit, automod) land on top. Docs/branding still describe raidcal until
-> the suite modules ship.
+> community suite for **TeamSpeak 6** servers, in incubation. The raid/event
+> calendar is module #1; community modules (webhooks, onboarding, audit,
+> automod) build on top. Pure **ServerQuery** (SSH :10022) — no plugin, no
+> client patching, no server modification.
 
-# ts6-calbot (RaidCal)
-
-Raid/event calendar bot for **TeamSpeak 6** — a standalone Go service
-built purely on the **ServerQuery interface** (SSH :10022). No plugin,
-no client patching, no server modification.
-
-A **self-hosted alternative to Discord raid schedulers** (Raid-Helper,
-sesh, …) for guilds and communities that moved to TeamSpeak — all data
-stays on your own host, no accounts, no premium tier.
+A **self-hosted alternative to Discord community bots** (Raid-Helper, sesh,
+MEE6, …) for guilds and communities on TeamSpeak — all data stays on your
+own host, no accounts, no premium tier.
 
 🇩🇪 [Deutsche Version](README.de.md)
 
 ![RaidKalender — month view (fel theme)](docs/screenshot.png)
 
-## Features
+## Feature modules
 
-- **Visible in-client**: 📅 calendar channel (BB-formatted event list
-  + topic), temp channels for each event
-- **Controllable**: PM/channel commands (`!events`, `!rsvp`,
-  `!ja/!nein/!vll`, `!poll`, `!add` — planners/admins) plus a full
-  browser UI
+Modules toggle via `features.*` in `suite.yaml`. Only `calendar` defaults on.
+
+| Module | What it does |
+|---|---|
+| `calendar` | Raid/event calendar: 📅 channel (BB event list + topic + temp channels), RSVP w/ role+class+note, series, time polls, softres.it, reminders, iCal feed, themes, /stats |
+| `webhooks` | GitHub push webhooks (HMAC-verified, deduped) + RSS/Atom poller → BB posts into TS channels |
+| `onboard` | Welcome PM + rules on join (`!agree`); member grant stays an admin gate: `!vouch` quorum, `!approve`, `!memberkey` (privilege key) |
+| `audit` | Append-only server event log (joins/leaves/kicks/bans/moves/channel-CRUD/serveredit + suite actions) → `/audit` page (search, CSV/JSON export), `!audit` PM command, optional feed channel |
+| `automod` | Moderation toolbox (`!mute`/`!unmute`/`!muted`, timed auto-unmute, `/automod` page) + dormant raid detector (weighted join-rate → admin alarm + batch kick/ban buttons) + slim flood/word consequence on visible surfaces |
+
+## Calendar highlights
+
+- **Visible in-client**: calendar channel renders the upcoming list
+  (BB-formatted) and the next event as topic; temp voice channel per event
 - **RSVP**: yes/no/maybe + role (tank/heal/dps) + **WoW class** + note;
   standby queue with auto-promotion, approval mode, bans
-- **Series**: recurring events (7/14/28 days × 2–12 occurrences),
-  via web UI or `!add …|7|4`
-- **Time polls**: sesh-style scheduling (`!poll` or /polls); the winning
-  slot becomes an event with one click
-- **softres.it integration**: auto-create a soft-reserve sheet when an
-  event is added (live instance catalog from the API) or link an
-  existing sheet; the detail page shows live reservation counts
-- **Automation**: reminders via PM (online) or offline message,
-  temp channel 10 min before start → cleanup 30 min after end
-- **iCal feed**: `/cal.ics` (public, subscribable) + per-event ICS
-- **Themes**: 8 embedded WoW skins + installable disk themes
-  (`data/themes/<name>/`, zip upload in the admin center)
-- **Statistics**: /stats with RSVP/attendance quota per event
-- de/en switchable per user; browser timezone via tiny JS
+- **Series**: recurring events (7/14/28 days × 2–12), via web UI or
+  `!add …|7|4`
+- **Time polls**: sesh-style scheduling; the winning slot becomes an
+  event with one click
+- **softres.it**: auto-create a soft-reserve sheet per event or link an
+  existing one; live reserve counts on the detail page
+- **Automation**: PM reminders (online) or offline messages, temp channel
+  10 min before start → cleanup 30 min after end
+- **Zero-typing UI**: every PM/reminder/announce carries one-click links
+  (`/auth?t=` one-time tokens) — users land logged-in on the right page
 
 ## Requirements
 
 > **Note:** TeamSpeak 6 is currently in **beta** (incl. myTS account
-> requirements on the client side). This bot only talks to the
+> requirements on the client side). The suite only talks to the
 > documented SSH ServerQuery interface — it works with current TS6
 > betas, but future releases may change behavior.
 
 - TS6 server with SSH ServerQuery (port 10022)
-- Query login (e.g. `serveradmin`) + permissions for channelcreate/-edit,
-  sendtextmessage, messagesend, servernotifyregister
+- Query login (e.g. `serveradmin`) — the permission set depends on the
+  enabled modules (full list in [INSTALL.md](INSTALL.md))
 - Bot host IP in the server's `query_ip_allowlist.txt`
 - (optional) `hostkey_sha256` pinning — the fingerprint is logged on
   first connect
 
 ## Build & Run
 
-Full guide incl. services/Docker: **[INSTALL.md](INSTALL.md)**.
+Full guide incl. services: **[INSTALL.md](INSTALL.md)**.
 
 ```sh
-go build -o raidcal ./cmd/raidcal     # Windows: raidcal.exe
-cp config.example.yaml config.yaml  # edit it!
-./raidcal -config config.yaml
+go build -o suite.exe ./cmd/suite       # Linux: -o suite
+cp config.example.yaml suite.yaml       # edit it!
+./suite.exe -config suite.yaml
 ```
 
-A single binary is enough — templates, CSS, themes and instance
-templates are embedded (`go:embed`). Runtime data:
+A single binary is enough — templates, CSS, themes and instance data are
+embedded (`go:embed`). Runtime data:
 
 ```
-raidcal.db             # SQLite (path configurable via db_path)
+suite.db               # SQLite (path configurable via db_path)
 data/icons/            # optional custom icons (drops)
 data/themes/<name>/    # disk themes: theme.css + optional bg.*/logo.*
 ```
@@ -88,26 +87,40 @@ data/themes/<name>/    # disk themes: theme.css + optional bg.*/logo.*
 | `!ja / !nein / !vll` | everyone | quick RSVP (next event) |
 | `!kalender` / `!web` | everyone | web login link (one-time token) |
 | `!me` | everyone | own signups |
-| `!add <title>\|<YYYY-MM-DD HH:MM>\|<min>[\|<descr.>[\|<every=7\|14\|28>\|<2-12>]]` | planner | create event/series |
+| `!add <title>\|<YYYY-MM-DD HH:MM>\|<min>[\|<descr>[\|<every>\|<n>]]` | planner | create event/series |
 | `!poll <title>\|<YYYY-MM-DD HH:MM>\|<...>` | planner | scheduling poll |
 | `!cancel <id>` | planner/admin | cancel (admins: any) |
+| `!admin` | admins | one-click admin login → `/admin` |
+| `!audit [kind\|search]` | admins | last 10 audit entries as PM |
+| `!agree` | guests | accept the rules (onboard) |
+| `!vouch <nick>` / `!unvouch <nick>` | members | invite/revoke invite of a guest |
+| `!approve <nick>` | admins | grant member directly |
+| `!memberkey <nick>` | admins | PM a member privilege key |
+| `!vouches` / `!pending` | admins | open invites |
+| `!mute <nick> [min] [reason]` | mods | timed mute (Muted group) |
+| `!unmute <nick>` / `!muted` | mods | lift/list mutes |
+
+"Admins" = `calendar.admins` **or** the TS group *Server Admin*;
+"mods" for automod commands use the same gate.
 
 ## Web UI
 
-`web.listen` → `http://host:8090` — publicly readable. Login via
-`!kalender` token (users) or `admin_token` (admin center /admin:
-settings, templates, bans, theme upload, series management).
+`web.listen` → `http://host:8090`. Public read access to the calendar;
+login via `!kalender` token link (users) or `!admin` / `admin_token`
+(admin center). Admin pages share a sidebar:
+
+- `/admin` dashboard, settings overlay, templates, bans, theme upload
+- `/audit` searchable event log + CSV/JSON export
+- `/community` onboard state: pending vouches, approve/memberkey actions
+- `/automod` raid status, flagged-joiner batch actions, mute list
 
 ## Operation
 
-- **Linux/systemd**: drop binary + config.yaml, unit with
-  `ExecStart=/opt/raidcal/raidcal -config /opt/raidcal/config.yaml`,
-  `Restart=always`, WorkingDirectory = install dir (data/ lives beside)
-- **Windows**: service via nssm (`nssm install raidcal …\raidcal.exe`)
-  or a scheduled task at boot
-- **Docker**: `FROM scratch`-ready (no CGO); binary + config as
-  mounts, `data/` as volume
-- **Backup**: save `raidcal.db` (while running: `VACUUM INTO`/`.backup`)
+- **Windows**: service via nssm (`nssm install ts6suite …\suite.exe`)
+  or a scheduled task at boot — the shipped release is Windows/amd64
+- **Linux**: builds and packaging (systemd unit, Dockerfile) are
+  maintained on the `linux` branch — main carries the Windows track
+- **Backup**: save `suite.db` (while running: `VACUUM INTO`/`.backup`)
 
 ## Legal
 

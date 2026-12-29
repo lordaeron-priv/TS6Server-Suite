@@ -84,13 +84,16 @@ func (w *Watcher) Status() *Status {
 	return nil
 }
 
-// Run — blocking loop: checks as soon as the query session is up,
-// retries every 5 min until the first success, then every Interval.
+// Run — blocking loop: polls every 5 s until the first check has
+// landed (session may still be connecting), then every 5 min with
+// Interval between actual checks.
 func (w *Watcher) Run(ctx context.Context, q Execer) {
-	t := time.NewTicker(5 * time.Minute)
-	defer t.Stop()
 	last := time.Time{}
 	for {
+		wait := 5 * time.Second
+		if w.cur.Load() != nil {
+			wait = 5 * time.Minute
+		}
 		if q.IsOpen() && time.Since(last) >= Interval {
 			w.check(ctx, q)
 			last = time.Now()
@@ -98,7 +101,7 @@ func (w *Watcher) Run(ctx context.Context, q Execer) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(wait):
 		}
 	}
 }

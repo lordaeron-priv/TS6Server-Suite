@@ -19,6 +19,10 @@ type testBot struct{}
 func (testBot) RedeemToken(string) (string, string, []string, bool) {
 	return "", "", nil, false
 }
+func (testBot) RedeemTokenFor(string, string) (string, string,
+	[]string, bool) {
+	return "", "", nil, false
+}
 func (testBot) PMUser(string, string) {}
 
 func newTestServer(t *testing.T) (*Server, *config.Runtime, *store.Store) {

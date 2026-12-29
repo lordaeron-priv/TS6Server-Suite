@@ -187,3 +187,24 @@ func TestOnEnterHome(t *testing.T) {
 		t.Fatalf("query-client geloggt: %v", q.sent)
 	}
 }
+
+// RedeemTokenFor: Token bleibt bei falschem Nick erhalten
+// (Tippfehler im Login-Formular verbrennt kein Einmal-Token).
+func TestRedeemTokenFor(t *testing.T) {
+	b := tmpBot(t)
+	b.tokens["abc"] = loginToken{cldbid: "42", nick: "Min",
+		sgs: []string{"22"}, expires: time.Now().Add(time.Minute)}
+	if _, _, _, ok := b.RedeemTokenFor("abc", "falsch"); ok {
+		t.Fatal("falscher nick akzeptiert")
+	}
+	if _, found := b.tokens["abc"]; !found {
+		t.Fatal("token nach nick-mismatch geloescht")
+	}
+	c, n, sgs, ok := b.RedeemTokenFor("abc", "min")
+	if !ok || c != "42" || n != "Min" || sgs[0] != "22" {
+		t.Fatalf("redeem: %v %q %v", ok, c, sgs)
+	}
+	if _, found := b.tokens["abc"]; found {
+		t.Fatal("token nicht konsumiert")
+	}
+}

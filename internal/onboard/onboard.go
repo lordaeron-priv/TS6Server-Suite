@@ -328,7 +328,7 @@ func (s *Service) cmdMemberkey(callerCldbid, callerNick string,
 		replyFn(i18n.T(l, "ob.vouch_usage"))
 		return
 	}
-	clid, _, gNick, gSgs, err := s.resolveNick(nick)
+	clid, gCldbid, gNick, gSgs, err := s.resolveNick(nick)
 	if err != nil || clid == "" {
 		replyFn(i18n.T(l, "ob.vouch_nosuch", safe(nick)))
 		return
@@ -347,7 +347,7 @@ func (s *Service) cmdMemberkey(callerCldbid, callerNick string,
 	s.q.SendPM(clid, i18n.T(l, "ob.memberkey_pm", key))
 	s.log.Info("onboard: memberkey", "to", gNick,
 		"by", callerCldbid)
-	s.auditLog(audit.MemberKey, callerCldbid, callerNick, "",
+	s.auditLog(audit.MemberKey, callerCldbid, callerNick, gCldbid,
 		gNick, "")
 	replyFn(i18n.T(l, "ob.memberkey_ok", safe(gNick)))
 }

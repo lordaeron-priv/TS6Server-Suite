@@ -123,6 +123,27 @@ func (b *Bot) RedeemToken(token string) (cldbid, nick string,
 	return lt.cldbid, lt.nick, lt.sgs, true
 }
 
+// RedeemTokenFor wie RedeemToken, loescht den Token aber nur bei
+// zusaetzlichem Nick-Match (Web-Login-Formular nick+token) — ein
+// Tippfehler im Nick darf das Einmal-Token nicht verbrennen.
+func (b *Bot) RedeemTokenFor(token, nick string) (cldbid,
+	realNick string, sgs []string, ok bool) {
+	b.tokMu.Lock()
+	defer b.tokMu.Unlock()
+	now := time.Now()
+	for t, w := range b.tokens {
+		if now.After(w.expires) {
+			delete(b.tokens, t)
+		}
+	}
+	lt, found := b.tokens[token]
+	if !found || !strings.EqualFold(lt.nick, nick) {
+		return "", "", nil, false
+	}
+	delete(b.tokens, token)
+	return lt.cldbid, lt.nick, lt.sgs, true
+}
+
 // HandleTextMessage — aus notifytextmessage.
 // targetmode=1: PM an den Bot → Antwort per PM.
 // targetmode=2: Channel-Chat → Antwort in denselben Channel.
@@ -160,6 +181,17 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	parts := strings.Fields(msg)
 	cmd := strings.ToLower(strings.TrimPrefix(parts[0], "!"))
 	args := parts[1:]
+	// Ohne aufgeloeste Identitaet keine schreibenden Kommandos —
+	// sonst landen Anmeldungen/Tokens mit leerer cldbid in der DB
+	// (clientinfo kann kurz nach einem Disconnect fehlschlagen).
+	switch cmd {
+	case "help", "events", "list", "event":
+	default:
+		if cldbid == "" {
+			b.q.SendPM(clid, i18n.T(b.lang(), "ob.noresolve"))
+			return
+		}
+	}
 
 	var reply string
 	pmReply := false // RSVP-Quittungen immer privat

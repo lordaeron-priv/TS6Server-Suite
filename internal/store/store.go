@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -997,9 +998,12 @@ func (s *Store) AuditList(kind, q string, limit, offset int) []AuditEvent {
 		args = append(args, kind)
 	}
 	if q != "" {
-		where += ` AND (actor_nick LIKE ? OR target_nick LIKE ?
-			OR detail LIKE ?)`
-		like := "%" + q + "%"
+		where += ` AND (actor_nick LIKE ? ESCAPE '\' OR
+			target_nick LIKE ? ESCAPE '\' OR
+			detail LIKE ? ESCAPE '\')`
+		// %/_ im Suchbegriff sind Literale, keine Wildcards.
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+		like := "%" + esc.Replace(q) + "%"
 		args = append(args, like, like, like)
 	}
 	if limit <= 0 || limit > 500 {
@@ -1044,10 +1048,12 @@ func (s *Store) WelcomedSet(cldbid string, ts int64) error {
 	return err
 }
 
-// WelcomedPrune entfernt Eintraege aelter als <age> (Deckel).
+// WelcomedPrune entfernt Eintraege aelter als <age> (Deckel) —
+// NUR ohne agreed: die Regeln-Akzeptanz darf nicht altern,
+// sonst muessten alte Member nochmal !agree tippen (vouch-Gate).
 func (s *Store) WelcomedPrune(age time.Duration) (int64, error) {
-	r, err := s.db.Exec(`DELETE FROM welcomed WHERE ts<?`,
-		time.Now().Add(-age).Unix())
+	r, err := s.db.Exec(`DELETE FROM welcomed
+		WHERE ts<? AND agreed=0`, time.Now().Add(-age).Unix())
 	if err != nil {
 		return 0, err
 	}

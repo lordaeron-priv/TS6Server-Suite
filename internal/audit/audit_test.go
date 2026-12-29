@@ -188,6 +188,19 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+// OnMoved schreibt die per Resolver nachgeladene Identitaet zurueck
+// in den seen-Cache — Folge-Events duerfen nicht re-resolven.
+func TestMovedCacheRefill(t *testing.T) {
+	s, _ := svc(t)
+	s.OnMoved(map[string]string{"clid": "9", "ctid": "5"})
+	s.mu.Lock()
+	id, ok := s.seen["9"]
+	s.mu.Unlock()
+	if !ok || id.nick != "Nick-9" || id.cldbid != "779" {
+		t.Fatalf("cache nach moved: %+v ok=%v", id, ok)
+	}
+}
+
 // reasonid=4 (Channel-Kick): Client bleibt online → Cache-Eintrag
 // darf nicht geloescht werden (OnLeave kann offline nicht aufloesen).
 func TestChannelKickKeepsCache(t *testing.T) {

@@ -372,7 +372,8 @@ func (s *Service) OnMoved(props map[string]string) {
 		id.nick = v
 	}
 	// Cache-Miss (z.B. Seed lief ohne ihn): client ist online →
-	// clientinfo nachladen wie in OnEnter.
+	// clientinfo nachladen wie in OnEnter — und zurueck in den
+	// Cache, sonst re-resolvt jeder Folge-Event.
 	if s.res != nil && id.nick == "" && clid != "" {
 		if db, n, _, ct := s.res.ClientDBID(clid); db != "" {
 			if id.cldbid == "" {
@@ -382,6 +383,9 @@ func (s *Service) OnMoved(props map[string]string) {
 			if id.ctype == "" {
 				id.ctype = ct
 			}
+			s.mu.Lock()
+			s.seen[clid] = id
+			s.mu.Unlock()
 		}
 	}
 	if id.ctype == "1" {

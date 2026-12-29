@@ -107,7 +107,10 @@ func (s *Session) connectOnce() error {
 	// Bot-Name setzen
 	cl.Exec((&query.Command{Name: "clientupdate"}).
 		P("client_nickname", snap.Bot.Name))
-	// Eigenen clid merken (fuer clientmove + Selbst-Filter)
+	// selfClid explizit leeren — schlaegt whoami fehl, darf kein
+	// toter clid aus der vorigen Session stehen bleiben (clids
+	// werden vom Server neu vergeben → falsche Selbst-Filter).
+	s.selfClid.Store("")
 	if r := cl.Exec(&query.Command{Name: "whoami"}); r.OK &&
 		len(r.Rows) > 0 {
 		s.selfClid.Store(r.Rows[0]["client_id"])
@@ -142,6 +145,11 @@ func (s *Session) connectOnce() error {
 		// Befehle laufen dann dort, nicht im gewollten Channel.
 		s.log.Warn("home-channel nicht gefunden", "channel", home)
 	}
+	// connSince VOR den Registern setzen: der enterview-Burst der
+	// View-Fills beginnt mit dem ersten servernotifyregister —
+	// die Grace-Fenster der Module (onboard/audit) muessen dann
+	// schon gelten, sonst werden Snapshot-User als Joins geloggt.
+	s.connSince.Store(time.Now())
 	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave/
 	// Move-Events) nur wenn ein Modul sie braucht (onboard/
 	// automod/audit); "channel" (Channel-CRUD) nur fuer audit.
@@ -164,7 +172,6 @@ func (s *Session) connectOnce() error {
 		}
 	}
 	s.cur.Store(cl)
-	s.connSince.Store(time.Now())
 	s.log.Info("query-session steht", "host", qc.Host, "sid", qc.Sid)
 	if s.ConnectedFunc != nil {
 		go s.ConnectedFunc()

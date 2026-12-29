@@ -211,3 +211,39 @@ func TestSetSettingsBatch(t *testing.T) {
 		t.Fatalf("unabhaengiger overlay-Wert veraendert: %#v", ov)
 	}
 }
+
+// WelcomedPrune darf agreed-Markierungen nicht loeschen — die
+// Regeln-Akzeptanz altert nicht mit dem Welcome-Timestamp.
+func TestWelcomedPruneKeepsAgreed(t *testing.T) {
+	s := tmpStore(t)
+	s.WelcomedSet("u1", time.Now().Unix())
+	s.AgreedMark("u1")
+	s.WelcomedSet("u2", time.Now().Unix()) // ohne agree
+	old := time.Now().Add(-100 * 24 * time.Hour).Unix()
+	if _, err := s.db.Exec(`UPDATE welcomed SET ts=?`, old); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.WelcomedPrune(90 * 24 * time.Hour); n != 1 {
+		t.Fatalf("prune n=%d, want 1", n)
+	}
+	if _, ok := s.AgreedAt("u1"); !ok {
+		t.Fatal("agreed von u1 wurde gepurged")
+	}
+	if _, ok := s.WelcomedAt("u2"); ok {
+		t.Fatal("u2-haeltnis haette gepurged sein muessen")
+	}
+}
+
+// AuditList-Suche: % und _ im Suchbegriff sind Literale.
+func TestAuditListEscapesLike(t *testing.T) {
+	s := tmpStore(t)
+	s.AuditAdd("join", "", "", "1", "100%_Nick", "")
+	s.AuditAdd("join", "", "", "2", "normal", "")
+	if got := s.AuditList("", "%", 10, 0); len(got) != 1 ||
+		got[0].TargetNick != "100%_Nick" {
+		t.Fatalf("LIKE-%%: %v", got)
+	}
+	if got := s.AuditList("", "_", 10, 0); len(got) != 1 {
+		t.Fatalf("LIKE-_: %v", got)
+	}
+}

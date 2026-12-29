@@ -45,6 +45,10 @@ var content embed.FS
 // PM-Versand an cldbids fuer Standby-Nachrueck-Infos).
 type TokenRedeemer interface {
 	RedeemToken(token string) (cldbid, nick string, sgs []string, ok bool)
+	// RedeemTokenFor = Token+Nick-Login (Formular): der Token wird
+	// nur bei Nick-Match verbraucht.
+	RedeemTokenFor(token, nick string) (cldbid, realNick string,
+		sgs []string, ok bool)
 	PMUser(cldbid, msg string)
 }
 
@@ -530,8 +534,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		nick := strings.TrimSpace(r.FormValue("nick"))
-		if cldbid, n, sgs, ok := s.bot.RedeemToken(tok); ok &&
-			strings.EqualFold(n, nick) {
+		if cldbid, n, sgs, ok := s.bot.RedeemTokenFor(tok, nick); ok {
 			s.newSession(w, session{cldbid: cldbid, nick: n, sgs: sgs})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return

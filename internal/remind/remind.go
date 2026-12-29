@@ -148,7 +148,9 @@ func (r *Reminder) pokeAttendees(e *store.Event) {
 // markAttended setzt attended=1 fuer Anmeldungen, die im Event-
 // Temp-Channel stehen (clientlist → channel_id).
 func (r *Reminder) markAttended(e *store.Event) {
-	res := r.q.Exec(&query.Command{Name: "clientlist"})
+	// -uid wie onlineClids: ohne Flag kann client_database_id
+	// fehlen → attended wuerde nie gesetzt.
+	res := r.q.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
 	if !res.OK {
 		return
 	}

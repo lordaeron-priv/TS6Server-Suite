@@ -86,7 +86,9 @@ func main() {
 				au.OnLeave(props)
 			}
 		case "notifyclientmoved":
-			if au != nil {
+			// Eigene Moves des Query-Clients (Home-Channel,
+			// PostToChannel) sind Log-Rauschen — filtern.
+			if au != nil && props["clid"] != sess.SelfClid() {
 				au.OnMoved(props)
 			}
 		case "notifyserveredited":

@@ -67,8 +67,41 @@ type Bot struct {
 
 func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
 	log *slog.Logger) *Bot {
+	st.TokensPrune(time.Now().Unix())
 	return &Bot{cfg: cfg, st: st, q: q, log: log,
 		tokens: map[string]loginToken{}}
+}
+
+// persistToken = Write-Through in die bot_tokens-Tabelle — Tokens
+// ueberleben Suite-Restarts (Memory bleibt primaerer Pfad).
+func (b *Bot) persistToken(token string, lt loginToken) {
+	if err := b.st.TokenSave(store.BotToken{
+		Token: token, Cldbid: lt.cldbid, Nick: lt.nick,
+		Sgs: strings.Join(lt.sgs, ","), Admin: lt.admin,
+		Redir: lt.next, Expires: lt.expires.Unix(),
+	}); err != nil {
+		b.log.Error("token save", "err", err)
+	}
+}
+
+// loadTokenDB = DB-Fallback bei Memory-Miss (Restart-Recovery).
+// Abgelaufene werden gleich aufgeraeumt. Laeuft unter tokMu.
+func (b *Bot) loadTokenDB(token string) (loginToken, bool) {
+	bt := b.st.TokenLoad(token)
+	if bt == nil {
+		return loginToken{}, false
+	}
+	if time.Now().Unix() >= bt.Expires {
+		b.st.TokenDelete(token)
+		return loginToken{}, false
+	}
+	var sgs []string
+	if bt.Sgs != "" {
+		sgs = strings.Split(bt.Sgs, ",")
+	}
+	return loginToken{cldbid: bt.Cldbid, nick: bt.Nick, sgs: sgs,
+		admin: bt.Admin, next: bt.Redir,
+		expires: time.Unix(bt.Expires, 0)}, true
 }
 
 // lang = aktuelle Bot-Sprache aus dem jeweils gueltigen Config-Snapshot.
@@ -135,6 +168,9 @@ func (b *Bot) ActionLinks(cldbid, nick string, sgs []string,
 	b.sweepExpired(time.Now())
 	b.tokens[ty], b.tokens[tm], b.tokens[tn] = lt, lt, lt
 	b.tokMu.Unlock()
+	for _, t := range []string{ty, tm, tn} {
+		b.persistToken(t, lt)
+	}
 	base := fmt.Sprintf("%s/auth?e=%d", pub, eventID)
 	return map[string]string{
 		"yes":   base + "&a=yes&t=" + ty,
@@ -187,9 +223,13 @@ func (b *Bot) RedeemToken(token string) (cldbid, nick string,
 	b.sweepExpired(now)
 	lt, found := b.tokens[token]
 	if !found {
+		lt, found = b.loadTokenDB(token) // Restart-Recovery
+	}
+	if !found {
 		return "", "", nil, false, "", false
 	}
 	delete(b.tokens, token)
+	b.st.TokenDelete(token)
 	return lt.cldbid, lt.nick, lt.sgs, lt.admin, lt.next, true
 }
 
@@ -205,12 +245,14 @@ func (b *Bot) AdminLink(cldbid, nick string, sgs []string,
 	buf := make([]byte, 16)
 	rand.Read(buf)
 	token := fmt.Sprintf("%x", buf)
-	b.tokMu.Lock()
-	b.sweepExpired(time.Now())
-	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick,
+	lt := loginToken{cldbid: cldbid, nick: nick,
 		sgs: sgs, admin: true, next: next,
 		expires: time.Now().Add(adminTokenTTL)}
+	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
+	b.tokens[token] = lt
 	b.tokMu.Unlock()
+	b.persistToken(token, lt)
 	return pub + "/auth?t=" + token
 }
 
@@ -224,10 +266,14 @@ func (b *Bot) RedeemTokenFor(token, nick string) (cldbid,
 	now := time.Now()
 	b.sweepExpired(now)
 	lt, found := b.tokens[token]
+	if !found {
+		lt, found = b.loadTokenDB(token) // Restart-Recovery
+	}
 	if !found || !strings.EqualFold(lt.nick, nick) {
 		return "", "", nil, false
 	}
 	delete(b.tokens, token)
+	b.st.TokenDelete(token)
 	return lt.cldbid, lt.nick, lt.sgs, true
 }
 
@@ -545,16 +591,19 @@ func (b *Bot) cmdKalender(clid, cldbid, nick string,
 	rand.Read(buf)
 	token := fmt.Sprintf("%x", buf)
 	cfg := b.cfg.Snapshot()
-	b.tokMu.Lock()
-	b.sweepExpired(time.Now())
-	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
+	lt := loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
 		expires: time.Now().Add(
 			time.Duration(cfg.Bot.TokenMin) * time.Minute)}
+	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
+	b.tokens[token] = lt
 	b.tokMu.Unlock()
+	b.persistToken(token, lt)
 	link := token // Fallback: nacktes Token zum Eintippen
 	if pub := cfg.Web.PublicURL; pub != "" {
-		link = strings.TrimSuffix(pub, "/") +
-			"/auth?t=" + token
+		link = "[url=" + strings.TrimSuffix(pub, "/") +
+			"/auth?t=" + token + "]" +
+			i18n.T(b.lang(), "login_click") + "[/url]"
 	}
 	b.q.SendPM(clid, i18n.T(b.lang(), "kalender_pm", link))
 	return i18n.T(b.lang(), "kalender_sent")
@@ -576,15 +625,19 @@ func (b *Bot) cmdAdmin(clid, cldbid, nick string,
 	buf := make([]byte, 16)
 	rand.Read(buf)
 	token := fmt.Sprintf("%x", buf)
-	b.tokMu.Lock()
-	b.sweepExpired(time.Now())
-	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick,
+	lt := loginToken{cldbid: cldbid, nick: nick,
 		sgs: sgs, admin: true,
 		expires: time.Now().Add(adminTokenTTL)}
+	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
+	b.tokens[token] = lt
 	b.tokMu.Unlock()
+	b.persistToken(token, lt)
 	link := token
 	if pub := cfg.Web.PublicURL; pub != "" {
-		link = strings.TrimSuffix(pub, "/") + "/auth?t=" + token
+		link = "[url=" + strings.TrimSuffix(pub, "/") +
+			"/auth?t=" + token + "]" +
+			i18n.T(b.lang(), "login_click") + "[/url]"
 	}
 	b.q.SendPM(clid, i18n.T(b.lang(), "admin_pm", link))
 	return i18n.T(b.lang(), "kalender_sent")

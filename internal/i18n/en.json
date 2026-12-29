@@ -22,6 +22,7 @@
   "reminder": "⏰ Reminder: #%d %s starts in %d min (%s)",
   "kalender_pm": "Your calendar login (valid 10 min): %s",
   "kalender_sent": "Login link sent via PM.",
+  "login_click": "→ open login",
   "admin_pm": "Your admin login (valid 60 min): %s",
   "web_link": "Calendar: %s",
   "ui.theme": "Theme",

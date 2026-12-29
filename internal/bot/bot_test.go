@@ -279,7 +279,8 @@ func TestCmdAdmin(t *testing.T) {
 	if len(q.pms) != 1 || !strings.Contains(q.pms[0], "/auth?t=") {
 		t.Fatalf("admin-pm=%v", q.pms)
 	}
-	tok := q.pms[0][strings.LastIndex(q.pms[0], "t=")+2:]
+	rest := q.pms[0][strings.LastIndex(q.pms[0], "t=")+2:]
+	tok, _, _ := strings.Cut(rest, "]") // [url=...t=TOK]Label[/url]
 	c, n, sgs, adm, _, ok := b.RedeemToken(tok)
 	if !ok || !adm || c != "9" || n != "N" {
 		t.Fatalf("admin-redeem: %v %v %q %q", ok, adm, c, n)

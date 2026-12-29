@@ -1245,6 +1245,15 @@ CREATE TABLE IF NOT EXISTS web_sessions (
   admin INTEGER NOT NULL DEFAULT 0,
   expires INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS bot_tokens (
+  token TEXT PRIMARY KEY,
+  cldbid TEXT NOT NULL DEFAULT '',
+  nick TEXT NOT NULL DEFAULT '',
+  sgs TEXT NOT NULL DEFAULT '',
+  admin INTEGER NOT NULL DEFAULT 0,
+  redir TEXT NOT NULL DEFAULT '',
+  expires INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(ts);
 CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit_events(kind);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
@@ -1328,6 +1337,52 @@ func (s *Store) SessionDelete(sid string) {
 // SessionsPrune entfernt abgelaufene Sessions (Boot-Sweep).
 func (s *Store) SessionsPrune(nowTS int64) {
 	s.db.Exec(`DELETE FROM web_sessions WHERE expires<=?`, nowTS)
+}
+
+// BotToken = persistierter Einmal-Login-Token (!kalender/!admin/
+// Action-Links) — ueberlebt Restarts wie die Web-Sessions.
+type BotToken struct {
+	Token, Cldbid, Nick, Sgs, Redir string
+	Admin                           bool
+	Expires                         int64
+}
+
+// TokenSave legt/ersetzt einen Login-Token.
+func (s *Store) TokenSave(t BotToken) error {
+	adm := 0
+	if t.Admin {
+		adm = 1
+	}
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO bot_tokens
+		(token,cldbid,nick,sgs,admin,redir,expires)
+		VALUES (?,?,?,?,?,?,?)`,
+		t.Token, t.Cldbid, t.Nick, t.Sgs, adm, t.Redir, t.Expires)
+	return err
+}
+
+// TokenLoad = gespeicherter Token oder nil.
+func (s *Store) TokenLoad(token string) *BotToken {
+	var t BotToken
+	var adm int
+	err := s.db.QueryRow(`SELECT token,cldbid,nick,sgs,admin,redir,
+		expires FROM bot_tokens WHERE token=?`, token).
+		Scan(&t.Token, &t.Cldbid, &t.Nick, &t.Sgs, &adm,
+			&t.Redir, &t.Expires)
+	if err != nil {
+		return nil
+	}
+	t.Admin = adm != 0
+	return &t
+}
+
+// TokenDelete loescht einen Token (eingeloest/abgelaufen).
+func (s *Store) TokenDelete(token string) {
+	s.db.Exec(`DELETE FROM bot_tokens WHERE token=?`, token)
+}
+
+// TokensPrune entfernt abgelaufene Tokens (Boot-Sweep).
+func (s *Store) TokensPrune(nowTS int64) {
+	s.db.Exec(`DELETE FROM bot_tokens WHERE expires<=?`, nowTS)
 }
 
 // MutesDue = abgelaufene Mutes (until>0 und <= nowTS).

@@ -95,9 +95,8 @@ type Server struct {
 	LicStatus func() *licwatch.Status
 
 	// QueryInfo — optionale Statusquelle des Query-Clients fuer das
-	// /admin-Dashboard (verbunden-seit + Channel-Aufloesung).
-	QueryInfo func() (connected bool, since time.Time,
-		homeCid, calCid string)
+	// /admin-Dashboard (Verbundenheit, Channel-Aufloesung, Online-Zahl).
+	QueryInfo func() QueryStatus
 
 	// Community = optionale Onboard-Admin-Fassade fuer /community
 	// (nil wenn features.onboard aus — Route wird nicht gemountet).
@@ -1235,6 +1234,15 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 // Overlay-Formular, /admin/themes = Theme-Verwaltung,
 // /admin/security = Token + Lizenz-Details + Interface-Read-only.
 
+// QueryStatus = Live-Lage des Query-Clients (Dashboard-Kachel).
+type QueryStatus struct {
+	Connected bool
+	Since     time.Time
+	HomeCid   string
+	CalCid    string
+	Online    int // online Nicht-Query-Clients (clientlist)
+}
+
 // modRow = eine Modul-Statuszeile auf dem Dashboard.
 type modRow struct {
 	Name   string
@@ -1248,17 +1256,19 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	c := s.cfg.Snapshot()
 	m := struct {
 		vm
-		Connected bool
-		Since     time.Time
+		Q         QueryStatus
 		Lic       *licwatch.Status
 		Mods      []modRow
 		Vouches   int
 		Next      *store.Event
+		NextYes   int // bestaetigte Anmeldungen des naechsten Events
+		NextTotal int // alle Anmeldungen
 	}{vm: s.baseVM(r)}
 	m.vm.Nav = "dash"
-	homeCid, calCid := "", ""
+	var homeCid, calCid string
 	if s.QueryInfo != nil {
-		m.Connected, m.Since, homeCid, calCid = s.QueryInfo()
+		m.Q = s.QueryInfo()
+		homeCid, calCid = m.Q.HomeCid, m.Q.CalCid
 	}
 	if s.LicStatus != nil {
 		m.Lic = s.LicStatus()
@@ -1284,6 +1294,14 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		len(evs) > 0 {
 		e := evs[0]
 		m.Next = &e
+		if rsvps, err := s.st.ListRSVPs(e.ID); err == nil {
+			m.NextTotal = len(rsvps)
+			for _, rv := range rsvps {
+				if rv.State == "yes" && rv.Status == "confirmed" {
+					m.NextYes++
+				}
+			}
+		}
 	}
 	s.render(w, "admin.html", m)
 }

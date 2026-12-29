@@ -16,8 +16,9 @@
 <div class="dash">
   <div class="panel tile">
     <h2>{{.Tr "ui.ad.dash.conn"}}</h2>
-    {{if .Connected}}<p class="ok">● {{.Tr "ui.ad.dash.connok"}}</p>
-      <p class="hint">{{.Tr "ui.ad.dash.connsince" (.Since.Format "02.01. 15:04")}}</p>
+    {{if .Q.Connected}}<p class="ok">● {{.Tr "ui.ad.dash.connok"}}</p>
+      <p class="hint">{{.Tr "ui.ad.dash.connsince" (.Q.Since.Format "02.01. 15:04")}}</p>
+      <p>{{.Tr "ui.ad.dash.online" .Q.Online}}</p>
     {{else}}<p class="err">● {{.Tr "ui.ad.dash.connerr"}}</p>{{end}}
   </div>
 
@@ -43,7 +44,8 @@
     <h2>{{.Tr "ui.ad.dash.tasks"}}</h2>
     {{if .HasOnboard}}<p>{{if .Vouches}}<a href="/community">{{.Tr "ui.ad.dash.vouches" .Vouches}}</a>{{else}}{{.Tr "ui.co.none"}}{{end}}</p>{{end}}
     <p>{{.Tr "ui.ad.dash.next"}}: {{if .Next}}<a href="/e/{{.Next.ID}}">{{.Next.Title}}</a>
-      <time class="dim" data-ts="{{.Next.StartTS}}">{{.Next.StartTS}}</time>{{else}}<span class="dim">{{.Tr "ui.ad.dash.nonext"}}</span>{{end}}</p>
+      <time class="dim" data-ts="{{.Next.StartTS}}">{{.Next.StartTS}}</time>
+      <span class="hint">{{.Tr "ui.ad.dash.rsvp" .NextYes .NextTotal}}</span>{{else}}<span class="dim">{{.Tr "ui.ad.dash.nonext"}}</span>{{end}}</p>
   </div>
 </div>
 </div>

@@ -241,8 +241,10 @@ func TestAdminDashboard(t *testing.T) {
 	srv, _, st := newTestServer(t)
 	st.CreateEvent(&store.Event{Title: "NächstRaid", State: "open",
 		StartTS: time.Now().Add(time.Hour).Unix()})
-	srv.QueryInfo = func() (bool, time.Time, string, string) {
-		return true, time.Now().Add(-time.Hour), "24", "55"
+	srv.QueryInfo = func() QueryStatus {
+		return QueryStatus{Connected: true,
+			Since: time.Now().Add(-time.Hour),
+			HomeCid: "24", CalCid: "55", Online: 3}
 	}
 	srv.Community = &fakeGate{} // 1 offener Vouch
 	rec := httptest.NewRecorder()

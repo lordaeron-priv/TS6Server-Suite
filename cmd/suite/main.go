@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
@@ -19,6 +18,7 @@ import (
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/hooks"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/licwatch"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/onboard"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/remind"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/session"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
@@ -141,9 +141,19 @@ func main() {
 	if ob != nil {
 		webSrv.Community = ob // /community-Admin-Seite
 	}
-	webSrv.QueryInfo = func() (bool, time.Time, string, string) {
-		return sess.IsOpen(), sess.ConnectedAt(),
-			sess.HomeCid(), sess.CalCid()
+	webSrv.QueryInfo = func() web.QueryStatus {
+		st := web.QueryStatus{Connected: sess.IsOpen(),
+			Since: sess.ConnectedAt(),
+			HomeCid: sess.HomeCid(), CalCid: sess.CalCid()}
+		if r := sess.Exec((&query.Command{Name: "clientlist"}).
+			F("-uid")); r.OK {
+			for _, row := range r.Rows {
+				if row["client_type"] != "1" {
+					st.Online++
+				}
+			}
+		}
+		return st
 	}
 
 	// Webhooks-Modul: GitHub-Push-Endpoints (+ RSS-Poller) →

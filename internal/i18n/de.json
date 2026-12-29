@@ -284,6 +284,8 @@
   "ui.ad.dash.vouches": "%d offene Einladungen →",
   "ui.ad.dash.next": "Nächstes Event",
   "ui.ad.dash.nonext": "keins geplant",
+  "ui.ad.dash.online": "%d User online",
+  "ui.ad.dash.rsvp": "· %d dabei / %d angemeldet",
   "au.join": "beitritt",
   "au.leave": "verlassen",
   "au.timeout": "timeout",

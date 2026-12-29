@@ -704,8 +704,9 @@ func (s *Server) doRsvp(se session, e *store.Event, state, role,
 		return fmt.Errorf("banned")
 	}
 	rv := &store.RSVP{
-		EventID: e.ID, Cldbid: se.cldbid, Name: se.nick, State: state,
-		Role: role, Class: class, Note: note,
+		EventID: e.ID, Cldbid: se.cldbid, Name: cal.BBSafe(se.nick),
+		State: state, Role: role, Class: class,
+		Note:      cal.BBSafe(note),
 		UpdatedTS: time.Now().Unix(),
 	}
 	if state == "yes" {
@@ -1142,9 +1143,10 @@ func (s *Server) pollCreate(w http.ResponseWriter, r *http.Request) {
 		s.err(w, r, "err.invalid", http.StatusBadRequest)
 		return
 	}
-	p := &store.Poll{Title: title,
-		Description: strings.TrimSpace(r.FormValue("description")),
-		CreatedBy:   se.cldbid, CreatedTS: time.Now().Unix()}
+	p := &store.Poll{Title: cal.BBSafe(title),
+		Description: cal.BBSafe(
+			strings.TrimSpace(r.FormValue("description"))),
+		CreatedBy: se.cldbid, CreatedTS: time.Now().Unix()}
 	if _, err := s.st.CreatePoll(p, starts); err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
 		return
@@ -1994,7 +1996,7 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	if e == nil {
 		e = &store.Event{CreatedTS: time.Now().Unix()}
 	}
-	e.Title = title
+	e.Title = cal.BBSafe(title)
 	if t := r.FormValue("type"); slices.Contains(EventTypes, t) {
 		e.Type = t
 	}
@@ -2004,7 +2006,8 @@ func (s *Server) formEvent(r *http.Request, old *store.Event) (*store.Event, boo
 	}
 	e.StartTS = start.Unix()
 	e.DurationMin = dur
-	e.Description = strings.TrimSpace(r.FormValue("description"))
+	e.Description = cal.BBSafe(
+		strings.TrimSpace(r.FormValue("description")))
 	e.ChannelName = strings.TrimSpace(r.FormValue("channel_name"))
 	e.TempChannel = r.FormValue("temp_channel") == "on"
 	e.Approve = r.FormValue("approve") == "on"

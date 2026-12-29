@@ -158,6 +158,7 @@ func main() {
 		os.Exit(1)
 	}
 	webSrv.OnChange = trigger
+	webSrv.OnEventEdit = sy.UpdateTempChannel
 	if ob != nil {
 		webSrv.Community = ob // /community-Admin-Seite
 	}

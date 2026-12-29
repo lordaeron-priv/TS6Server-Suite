@@ -212,36 +212,85 @@ func (s *Sync) nextLine() string {
 		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), bbEscape(e.Title))
 }
 
-// CreateTempChannel legt den Event-Raum an (vom Scheduler gerufen).
-// Topic + Beschreibung tragen die Event-Infos (Start, Dauer, RSVP-Stand).
-func (s *Sync) CreateTempChannel(e *store.Event) (int64, error) {
+// tempChannelProps = gewuenschte Name/Topic/Beschreibung des
+// Event-Raums — von Create UND Update benutzt (gleiche Quelle).
+func (s *Sync) tempChannelProps(e *store.Event) (name, topic, desc string) {
 	cfg := s.cfg.Snapshot()
-	name := e.ChannelName
+	name = e.ChannelName
 	if name == "" {
 		name = "🗓 " + e.Title
 	}
-	var desc strings.Builder
-	desc.WriteString(fmt.Sprintf("[b]%s[/b]\n%s — %d min",
+	topic = fmt.Sprintf("Event #%d — %s",
+		e.ID, time.Unix(e.StartTS, 0).Format("15:04"))
+	var d strings.Builder
+	d.WriteString(fmt.Sprintf("[b]%s[/b]\n%s — %d min",
 		bbEscape(e.Title),
 		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), e.DurationMin))
 	if e.Description != "" {
-		desc.WriteString("\n\n" + bbEscape(e.Description))
+		d.WriteString("\n\n" + bbEscape(e.Description))
 	}
 	if cfg.Web.PublicURL != "" {
-		desc.WriteString("\n\n[url=" + cfg.Web.PublicURL + "]" +
+		d.WriteString("\n\n[url=" + cfg.Web.PublicURL + "]" +
 			cfg.Web.PublicURL + "[/url]")
 	}
+	return name, topic, d.String()
+}
+
+// CreateTempChannel legt den Event-Raum an (vom Scheduler gerufen).
+// Topic + Beschreibung tragen die Event-Infos (Start, Dauer, RSVP-Stand).
+func (s *Sync) CreateTempChannel(e *store.Event) (int64, error) {
+	name, topic, desc := s.tempChannelProps(e)
 	r := s.q.Exec((&query.Command{Name: "channelcreate"}).
 		P("channel_name", name).
 		P("channel_flag_semi_permanent", "1").
-		P("channel_topic", fmt.Sprintf("Event #%d — %s",
-			e.ID, time.Unix(e.StartTS, 0).Format("15:04"))).
-		P("channel_description", desc.String()))
+		P("channel_topic", topic).
+		P("channel_description", desc))
 	if !r.OK {
 		return 0, fmt.Errorf("channelcreate: %s", r.Message)
 	}
 	cid := s.findChannelCid(name)
 	return cid, nil
+}
+
+// UpdateTempChannel zieht Edit-Aenderungen (Titel/Desc/Zeit) auf den
+// stehenden Event-Raum nach — nur geaenderte Felder (channeledit
+// erzeugt sonst sichtbare Client-Meldungen). Web-Edit-Hook.
+func (s *Sync) UpdateTempChannel(e *store.Event) {
+	if e.ChannelCid == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.queryOpen() {
+		return
+	}
+	name, topic, desc := s.tempChannelProps(e)
+	info := s.q.Exec((&query.Command{Name: "channelinfo"}).
+		P("cid", fmt.Sprint(e.ChannelCid)))
+	if !info.OK || len(info.Rows) == 0 {
+		s.log.Warn("temp channel nicht gefunden",
+			"event", e.ID, "cid", e.ChannelCid)
+		return
+	}
+	cur := info.Rows[0]
+	cmd := (&query.Command{Name: "channeledit"}).
+		P("cid", fmt.Sprint(e.ChannelCid))
+	diff := false
+	if cur["channel_name"] != name {
+		cmd = cmd.P("channel_name", name)
+		diff = true
+	}
+	if cur["channel_topic"] != topic {
+		cmd = cmd.P("channel_topic", topic)
+		diff = true
+	}
+	if cur["channel_description"] != desc {
+		cmd = cmd.P("channel_description", desc)
+		diff = true
+	}
+	if diff {
+		s.q.Exec(cmd)
+	}
 }
 
 // DeleteTempChannel entfernt den Raum (force=1 inkl. Clients→raus).

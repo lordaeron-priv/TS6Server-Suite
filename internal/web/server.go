@@ -85,6 +85,7 @@ type Server struct {
 	sessions   map[string]session
 	flashes    map[string]string // session-cookie → einmalige Anzeige
 	OnChange   func()            // Sync-Trigger
+	OnEventEdit func(*store.Event) // Temp-Channel nach Edit nachziehen
 
 	sr       *softres.Client
 	srMu     sync.Mutex
@@ -1971,6 +1972,9 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.changed()
+	if old.ChannelCid != 0 && s.OnEventEdit != nil {
+		go s.OnEventEdit(old) // Channel-Name/Desc mitziehen
+	}
 	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
 }
 

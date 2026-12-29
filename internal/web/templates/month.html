@@ -16,12 +16,13 @@
       <span class="nick">{{.Nick}}</span>
       {{if .CanPlan}}
         <a class="btn" href="/new">{{.Tr "ui.new"}}</a>
-        {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{else}}
+        {{if not .IsAdmin}}
         <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
         <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>{{end}}
       {{end}}
       <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
       <a class="btn dim" href="/polls">{{.Tr "ui.polls.h"}}</a>
+      {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}
       <form method="post" action="/logout" style="display:inline">
         <button class="btn dim">{{.Tr "ui.logout"}}</button></form>
     {{else}}
@@ -32,7 +33,7 @@
     <details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details>
   </nav>
 </header>
-<main>
+{{if .IsAdmin}}<main class="admwrap">{{template "admnav" .}}<div class="admbody">{{else}}<main>{{end}}
 <div class="calnav">
   <a class="btn dim" href="/?y={{.PrevY}}&amp;m={{.PrevM}}">◀</a>
   <h2>{{.Title}}</h2>
@@ -57,7 +58,7 @@
   </tr>{{end}}
   </tbody>
 </table>
-</main>
+{{if .IsAdmin}}</div>{{end}}</main>
 <footer class="themes">{{.Tr "ui.footer"}} · 📅 <a href="/cal.ics">ICS-Feed</a><br>{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>
 </html>

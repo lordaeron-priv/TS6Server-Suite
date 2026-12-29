@@ -15,7 +15,8 @@
 <div class="admbody">
 {{if .Saved}}<p class="saved">✔ {{.Tr "ui.ad.saved"}}</p>{{end}}
 <form method="post" action="/admin" class="editform">
-
+<div class="setgrid">
+<div>
 <h2>{{.Tr "ui.ad.look"}}</h2>
 <div class="panel">
   <label>{{.Tr "ui.ad.theme"}} <select name="k_web.theme">
@@ -32,7 +33,8 @@
   <label>{{.Tr "ui.ad.puburl"}} <input name="k_web.public_url"
     value="{{index .Set "web.public_url"}}" placeholder="{{.Yaml.Value "web.public_url"}}"></label>
 </div>
-
+</div>
+<div>
 <h2>{{.Tr "ui.ad.lang"}}</h2>
 <div class="panel">
   <label>{{.Tr "ui.ad.langd"}} <select name="k_bot.lang">
@@ -41,7 +43,8 @@
     <option value="en" {{if eq (index .Set "bot.lang") "en"}}selected{{end}}>English</option>
   </select></label>
 </div>
-
+</div>
+<div>
 <h2>{{.Tr "ui.ad.cal"}}</h2>
 <div class="panel">
   <label>{{.Tr "ui.ad.chn"}} <input name="k_calendar.channel_name"
@@ -55,6 +58,8 @@
   <label>{{.Tr "ui.ad.planners"}} <input name="k_calendar.planners"
     value="{{index .Set "calendar.planners"}}" placeholder="{{.Yaml.Value "calendar.planners"}}"></label>
   <p class="hint">{{.Tr "ui.ad.listhint"}}</p>
+</div>
+</div>
 </div>
 
 <button class="btn">{{.Tr "ui.f.save"}}</button>

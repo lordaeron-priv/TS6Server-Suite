@@ -181,7 +181,8 @@ box-shadow:inset 0 1px 0 rgba(255,220,120,.1)}
 /* ---------- Admin: Sidebar-Nav + Content ---------- */
 main.admwrap{max-width:none}          /* Sidebar bündig links */
 .admwrap{display:flex;gap:16px;align-items:flex-start}
-.admbody{flex:1;min-width:0;max-width:1000px}
+.admbody{flex:1;min-width:0}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:0 18px;align-items:start}
 .admnav{display:flex;flex-direction:column;gap:6px;min-width:180px;
   position:sticky;top:14px;flex-shrink:0;
   background:var(--panel);border:1px solid var(--edge,#444);

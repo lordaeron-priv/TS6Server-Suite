@@ -7,8 +7,24 @@ import (
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
+
+type fakeRes struct {
+	clients []map[string]string
+}
+
+func (f fakeRes) Exec(c *query.Command) query.Result {
+	if c.Name == "clientlist" {
+		return query.Result{OK: true, Code: 0, Rows: f.clients}
+	}
+	return query.Result{OK: true, Code: 0}
+}
+
+func (f fakeRes) ClientDBID(clid string) (string, string, []string, string) {
+	return "77" + clid, "Nick-" + clid, nil, "0"
+}
 
 func svc(t *testing.T) (*Service, *store.Store) {
 	t.Helper()
@@ -22,7 +38,8 @@ func svc(t *testing.T) (*Service, *store.Store) {
 	t.Cleanup(func() { st.Close() })
 	return New(rc, st, slog.New(slog.NewTextHandler(
 		io.Discard, nil)),
-		func() time.Time { return time.Now().Add(-time.Minute) }), st
+		func() time.Time { return time.Now().Add(-time.Minute) },
+		fakeRes{}), st
 }
 
 func last(t *testing.T, st *store.Store) store.AuditEvent {
@@ -123,7 +140,7 @@ func TestBurstGraceCaches(t *testing.T) {
 	st, _ := store.Open(t.TempDir() + "/t.db")
 	defer st.Close()
 	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
-		time.Now) // "gerade verbunden" → Grace aktiv
+		time.Now, fakeRes{}) // "gerade verbunden" → Grace aktiv
 	s.OnEnter(map[string]string{"clid": "5",
 		"client_database_id": "775", "client_nickname": "Gast",
 		"client_type": "0"})
@@ -135,6 +152,29 @@ func TestBurstGraceCaches(t *testing.T) {
 	e := st.AuditList("", "", 1, 0)[0]
 	if e.TargetNick != "Gast" || e.TargetCldbid != "775" {
 		t.Fatalf("cache-Aufloesung: %+v", e)
+	}
+}
+
+// Seed befuellt den Cache per clientlist (Post-Connect-Roster).
+func TestSeed(t *testing.T) {
+	c := &config.Config{}
+	c.Audit.RetentionDays = 180
+	rc := config.NewRuntime(c)
+	st, _ := store.Open(t.TempDir() + "/t.db")
+	defer st.Close()
+	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func() time.Time { return time.Now().Add(-time.Minute) },
+		fakeRes{clients: []map[string]string{
+			{"clid": "9", "client_database_id": "999",
+				"client_nickname": "Boss", "client_type": "0"},
+		}})
+	s.Seed()
+	s.OnLeave(map[string]string{"clid": "9", "reasonid": "5",
+		"invokername": "Admin", "reasonmsg": "weg damit"})
+	e := st.AuditList("", "", 1, 0)[0]
+	if e.Kind != Kick || e.TargetNick != "Boss" ||
+		e.TargetCldbid != "999" || e.ActorNick != "Admin" {
+		t.Fatalf("seeded leave: %+v", e)
 	}
 }
 

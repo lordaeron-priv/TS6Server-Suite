@@ -59,7 +59,7 @@ func main() {
 	// + Suite-interne Grants) → /audit-Seite (adminOnly).
 	var au *audit.Service
 	if cfg.Features.Audit {
-		au = audit.New(rc, st, log, sess.ConnectedAt)
+		au = audit.New(rc, st, log, sess.ConnectedAt, sess)
 	}
 
 	// Onboard-Modul: Welcome-PM beim Join + !agree → Member-Gate.
@@ -103,7 +103,12 @@ func main() {
 	}
 	trigger := sy.RequestRender
 	b.OnChange = trigger
-	sess.ConnectedFunc = trigger
+	sess.ConnectedFunc = func() {
+		trigger()
+		if au != nil {
+			au.Seed() // Identitaets-Cache (Burst lief vor cur.Store)
+		}
+	}
 
 	webSrv, err := web.New(rc, st, b, log)
 	if err != nil {

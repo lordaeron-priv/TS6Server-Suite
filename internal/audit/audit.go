@@ -15,8 +15,18 @@ import (
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
+
+// Resolver = Session-Fassade fuer clientinfo-/clientlist-
+// Nachschlag (Begruessungs-enterviews liefern je nach Server-
+// Version keine nick/cldbid-Props).
+type Resolver interface {
+	Exec(c *query.Command) query.Result
+	ClientDBID(clid string) (cldbid, nick string, sgs []string,
+		ctype string)
+}
 
 // Service sammelt Notify-Events in die audit_events-Tabelle.
 type Service struct {
@@ -27,6 +37,7 @@ type Service struct {
 	// enterview-Snapshot-Burst nach servernotifyregister (gleiche
 	// Semantik wie onboard.connectGrace).
 	connectedAt func() time.Time
+	res         Resolver
 	mu          sync.Mutex
 	// seen: clid → Identitaet (enterview), leert bei leftview.
 	seen map[string]ident
@@ -61,9 +72,11 @@ var Kinds = []string{Join, Leave, Timeout, KickChannel, Kick, Ban,
 	Grant, MemberKey, Vouch}
 
 func New(cfg *config.Runtime, st *store.Store,
-	log *slog.Logger, connectedAt func() time.Time) *Service {
+	log *slog.Logger, connectedAt func() time.Time,
+	res Resolver) *Service {
 	s := &Service{cfg: cfg, st: st, log: log,
-		connectedAt: connectedAt, seen: map[string]ident{}}
+		connectedAt: connectedAt, res: res,
+		seen: map[string]ident{}}
 	if d := cfg.Snapshot().Audit.RetentionDays; d > 0 {
 		if n, err := st.AuditPrune(time.Duration(d) *
 			24 * time.Hour); err == nil && n > 0 {
@@ -71,6 +84,32 @@ func New(cfg *config.Runtime, st *store.Store,
 		}
 	}
 	return s
+}
+
+// Seed fuellt den Identitaets-Cache per clientlist — einmalig
+// nach (Re-)Connect (ConnectedFunc). Grund: der enterview-Burst
+// kommt AN, bevor die Session Execs annimmt → per-enterview-
+// Aufloesung schlaegt dort fehl und der Cache bliebe leer.
+func (s *Service) Seed() {
+	if s.res == nil {
+		return
+	}
+	r := s.res.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
+	if !r.OK {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, row := range r.Rows {
+		if row["clid"] == "" {
+			continue
+		}
+		s.seen[row["clid"]] = ident{
+			cldbid: row["client_database_id"],
+			nick:   row["client_nickname"],
+			ctype:  row["client_type"],
+		}
+	}
 }
 
 // Log = Suite-interne Aktionen ins Log (onboard-Grants o.ae.).
@@ -93,6 +132,22 @@ func (s *Service) OnEnter(props map[string]string) {
 	clid := props["clid"]
 	id := ident{cldbid: props["client_database_id"],
 		nick: props["client_nickname"], ctype: props["client_type"]}
+	// Burst-/reduzierte Props: clientinfo nachladen (Client ist
+	// online — leftview waere zu spaet).
+	if s.res != nil &&
+		(id.cldbid == "" || id.nick == "") && clid != "" {
+		if db, n, _, ct := s.res.ClientDBID(clid); db != "" {
+			if id.cldbid == "" {
+				id.cldbid = db
+			}
+			if id.nick == "" {
+				id.nick = n
+			}
+			if id.ctype == "" {
+				id.ctype = ct
+			}
+		}
+	}
 	if clid != "" {
 		s.mu.Lock()
 		s.seen[clid] = id

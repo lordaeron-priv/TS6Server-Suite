@@ -263,5 +263,8 @@
   "au.serveredit": "server edited",
   "au.grant": "member grant",
   "au.memberkey": "privilege key",
-  "au.vouch": "vouch"
+  "au.vouch": "vouch",
+  "au.feed": "[b]%s[/b] %s → %s%s",
+  "au.line": "%s · %s · %s → %s",
+  "au.empty": "No entries."
 }

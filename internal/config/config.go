@@ -107,6 +107,10 @@ type Config struct {
 type AuditConf struct {
 	// Aufbewahrung in Tagen (0 → Default 180)
 	RetentionDays int `yaml:"retention_days"`
+	// Feed-Channel: admin-relevante Events als Zeile ("" = aus)
+	FeedChannel string `yaml:"feed_channel"`
+	// Welche kinds im Feed landen (csv; "" = Default-Set)
+	FeedKinds string `yaml:"feed_kinds"`
 }
 
 // OnboardConf = Welcome-/Member-Gate-Konfiguration.

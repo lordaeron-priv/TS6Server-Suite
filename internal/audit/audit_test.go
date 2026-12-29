@@ -13,16 +13,26 @@ import (
 
 type fakeRes struct {
 	clients []map[string]string
+	posts   []string // "cid|line" feed-posts
 }
 
-func (f fakeRes) Exec(c *query.Command) query.Result {
+func (f *fakeRes) PostToChannel(cid string, lines []string) int {
+	for _, l := range lines {
+		f.posts = append(f.posts, cid+"|"+l)
+	}
+	return len(lines)
+}
+
+func (f *fakeRes) ChannelCid(name string) string { return "66" }
+
+func (f *fakeRes) Exec(c *query.Command) query.Result {
 	if c.Name == "clientlist" {
 		return query.Result{OK: true, Code: 0, Rows: f.clients}
 	}
 	return query.Result{OK: true, Code: 0}
 }
 
-func (f fakeRes) ClientDBID(clid string) (string, string, []string, string) {
+func (f *fakeRes) ClientDBID(clid string) (string, string, []string, string) {
 	return "77" + clid, "Nick-" + clid, nil, "0"
 }
 
@@ -39,7 +49,7 @@ func svc(t *testing.T) (*Service, *store.Store) {
 	return New(rc, st, slog.New(slog.NewTextHandler(
 		io.Discard, nil)),
 		func() time.Time { return time.Now().Add(-time.Minute) },
-		fakeRes{}), st
+		&fakeRes{}), st
 }
 
 func last(t *testing.T, st *store.Store) store.AuditEvent {
@@ -140,7 +150,7 @@ func TestBurstGraceCaches(t *testing.T) {
 	st, _ := store.Open(t.TempDir() + "/t.db")
 	defer st.Close()
 	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
-		time.Now, fakeRes{}) // "gerade verbunden" → Grace aktiv
+		time.Now, &fakeRes{}) // "gerade verbunden" → Grace aktiv
 	s.OnEnter(map[string]string{"clid": "5",
 		"client_database_id": "775", "client_nickname": "Gast",
 		"client_type": "0"})
@@ -164,7 +174,7 @@ func TestSeed(t *testing.T) {
 	defer st.Close()
 	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		func() time.Time { return time.Now().Add(-time.Minute) },
-		fakeRes{clients: []map[string]string{
+		&fakeRes{clients: []map[string]string{
 			{"clid": "9", "client_database_id": "999",
 				"client_nickname": "Boss", "client_type": "0"},
 		}})

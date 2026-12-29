@@ -11,21 +11,25 @@ package audit
 
 import (
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
 // Resolver = Session-Fassade fuer clientinfo-/clientlist-
-// Nachschlag (Begruessungs-enterviews liefern je nach Server-
-// Version keine nick/cldbid-Props).
+// Nachschlag + Feed-Posts (Begruessungs-enterviews liefern je
+// nach Server-Version keine nick/cldbid-Props).
 type Resolver interface {
 	Exec(c *query.Command) query.Result
 	ClientDBID(clid string) (cldbid, nick string, sgs []string,
 		ctype string)
+	PostToChannel(cid string, lines []string) int
+	ChannelCid(name string) string
 }
 
 // Service sammelt Notify-Events in die audit_events-Tabelle.
@@ -41,6 +45,9 @@ type Service struct {
 	mu          sync.Mutex
 	// seen: clid → Identitaet (enterview), leert bei leftview.
 	seen map[string]ident
+	// feed: lazy aufgeloeste cid des Audit-Feed-Channels.
+	fcid   string
+	fcidMu sync.Mutex
 }
 
 type ident struct {
@@ -116,12 +123,134 @@ func (s *Service) Seed() {
 }
 
 // Log = Suite-interne Aktionen ins Log (onboard-Grants o.ae.).
+// Bei konfiguriertem feed_channel werden admin-relevante kinds
+// zusaetzlich als Zeile in den Channel gepostet (Discord-Mod-Log).
 func (s *Service) Log(kind, actorCldbid, actorNick,
 	targetCldbid, targetNick, detail string) {
 	if err := s.st.AuditAdd(kind, actorCldbid, actorNick,
 		targetCldbid, targetNick, detail); err != nil {
 		s.log.Warn("audit: add", "err", err)
 	}
+	s.feed(kind, actorNick, targetNick, detail)
+}
+
+// feedKindsDefault = admin-relevante kinds fuer den Feed-Channel
+// (join/leave/move waeren Rauschen); feed_kinds-Config ueberschreibt.
+var feedKindsDefault = map[string]bool{
+	KickChannel: true, Kick: true, Ban: true,
+	ChanCreate: true, ChanEdit: true, ChanDelete: true,
+	ChanMove: true, ServerEdit: true,
+	Grant: true, MemberKey: true, Vouch: true,
+}
+
+// feed postet eine formatierte Zeile in den Feed-Channel, wenn
+// der kind im aktiven Set ist.
+func (s *Service) feed(kind, actorNick, targetNick, detail string) {
+	o := s.cfg.Snapshot().Audit
+	if o.FeedChannel == "" || !s.feedKind(kind, o.FeedKinds) {
+		return
+	}
+	cid := s.feedCid()
+	if cid == "" {
+		return
+	}
+	l := s.cfg.Snapshot().Bot.Lang
+	actor := actorNick
+	if actor == "" {
+		actor = "-"
+	}
+	target := targetNick
+	if target == "" {
+		target = "-"
+	}
+	if detail != "" {
+		detail = " — " + detail
+	}
+	s.res.PostToChannel(cid, []string{i18n.T(l, "au.feed",
+		i18n.T(l, "au."+kind), nickEsc(actor), nickEsc(target),
+		nickEsc(detail))})
+}
+
+// feedKind: kind im aktiven Set? feed_kinds (csv) ersetzt Default.
+func (s *Service) feedKind(kind, csvKinds string) bool {
+	if csvKinds == "" {
+		return feedKindsDefault[kind]
+	}
+	for _, k := range strings.Split(csvKinds, ",") {
+		if strings.TrimSpace(k) == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// feedCid loest den Feed-Channel einmalig auf.
+func (s *Service) feedCid() string {
+	s.fcidMu.Lock()
+	defer s.fcidMu.Unlock()
+	if s.fcid == "" {
+		s.fcid = s.res.ChannelCid(
+			s.cfg.Snapshot().Audit.FeedChannel)
+		if s.fcid == "" {
+			s.log.Warn("audit: feed-channel nicht gefunden",
+				"channel", s.cfg.Snapshot().Audit.FeedChannel)
+		}
+	}
+	return s.fcid
+}
+
+var auditEsc = strings.NewReplacer(
+	"[", "(", "]", ")", "\n", " ", "\r", " ")
+
+func nickEsc(s string) string { return auditEsc.Replace(s) }
+
+// CmdHook = bot.Hook fuer "!audit [kind|suche]" — Admin-Pull
+// direkt im Client (letzte 10 Eintraege als PM).
+func (s *Service) CmdHook(clid, cldbid, nick string, sgs []string,
+	cmd string, args []string, replyFn func(string)) bool {
+	if cmd != "audit" {
+		return false
+	}
+	l := s.cfg.Snapshot().Bot.Lang
+	if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
+		replyFn(i18n.T(l, "admin_only"))
+		return true
+	}
+	kind := ""
+	q := ""
+	if len(args) > 0 {
+		for _, k := range Kinds {
+			if args[0] == k {
+				kind = k
+				args = args[1:]
+				break
+			}
+		}
+		q = strings.Join(args, " ")
+	}
+	evs := s.st.AuditList(kind, q, 10, 0)
+	if len(evs) == 0 {
+		replyFn(i18n.T(l, "au.empty"))
+		return true
+	}
+	for _, e := range evs {
+		actor := e.ActorNick
+		if actor == "" {
+			actor = "-"
+		}
+		target := e.TargetNick
+		if target == "" {
+			target = "-"
+		}
+		line := i18n.T(l, "au.line",
+			time.Unix(e.TS, 0).Format("02.01. 15:04"),
+			i18n.T(l, "au."+e.Kind), actor, target)
+		if e.Detail != "" {
+			line += " — " + e.Detail
+		}
+		replyFn(line)
+	}
+	return true
 }
 
 // ---------- Notify-Handler (laufen in dispatchNotify-Goroutine) ----------

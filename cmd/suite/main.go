@@ -67,7 +67,19 @@ func main() {
 	if cfg.Features.Onboard {
 		ob = onboard.New(rc, st, sess, log)
 		ob.Audit = au // nil wenn audit aus — auditLog ist nil-safe
-		b.CmdHook = ob.CmdHook
+		// CmdHook-Kette: onboard faengt zuerst, dann audit (!audit).
+		b.CmdHook = func(clid, cldbid, nick string, sgs []string,
+			cmd string, args []string, replyFn func(string)) bool {
+			if ob != nil && ob.CmdHook(clid, cldbid, nick, sgs,
+				cmd, args, replyFn) {
+				return true
+			}
+			if au != nil {
+				return au.CmdHook(clid, cldbid, nick, sgs, cmd,
+					args, replyFn)
+			}
+			return false
+		}
 	}
 
 	sess.NotifyFunc = func(name string, props map[string]string) {

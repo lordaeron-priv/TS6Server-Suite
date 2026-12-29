@@ -42,6 +42,7 @@ type loginToken struct {
 	cldbid, nick string
 	sgs          []string
 	admin        bool
+	next         string // Redirect-Ziel nach Login ("" = Default)
 	expires      time.Time
 }
 
@@ -175,20 +176,42 @@ func (b *Bot) AnnounceEvent(e *store.Event) {
 }
 
 // RedeemToken loest einen Login-Token ein (Web /auth?t=).
-// admin meldet, ob der Token eine Admin-Session erzeugen soll.
+// admin meldet, ob der Token eine Admin-Session erzeugen soll;
+// next = vom Minter hinterlegtes Redirect-Ziel ("" = Default).
 // Einmalig + 10 min TTL. Liefert cldbid+nick+sgs des Users.
 func (b *Bot) RedeemToken(token string) (cldbid, nick string,
-	sgs []string, admin, ok bool) {
+	sgs []string, admin bool, next string, ok bool) {
 	b.tokMu.Lock()
 	defer b.tokMu.Unlock()
 	now := time.Now()
 	b.sweepExpired(now)
 	lt, found := b.tokens[token]
 	if !found {
-		return "", "", nil, false, false
+		return "", "", nil, false, "", false
 	}
 	delete(b.tokens, token)
-	return lt.cldbid, lt.nick, lt.sgs, lt.admin, true
+	return lt.cldbid, lt.nick, lt.sgs, lt.admin, lt.next, true
+}
+
+// AdminLink mintet ein Admin-Einmal-Token (wie !admin) mit
+// Redirect-Ziel <next> — fuer Alarm-PMs (automod: /automod-Direkt-
+// einstieg). "" wenn keine web.public_url gesetzt ist.
+func (b *Bot) AdminLink(cldbid, nick string, sgs []string,
+	next string) string {
+	pub := strings.TrimSuffix(b.cfg.Snapshot().Web.PublicURL, "/")
+	if pub == "" || cldbid == "" {
+		return ""
+	}
+	buf := make([]byte, 16)
+	rand.Read(buf)
+	token := fmt.Sprintf("%x", buf)
+	b.tokMu.Lock()
+	b.sweepExpired(time.Now())
+	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick,
+		sgs: sgs, admin: true, next: next,
+		expires: time.Now().Add(adminTokenTTL)}
+	b.tokMu.Unlock()
+	return pub + "/auth?t=" + token
 }
 
 // RedeemTokenFor wie RedeemToken, loescht den Token aber nur bei

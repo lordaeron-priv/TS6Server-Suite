@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/automod"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/hooks"
@@ -69,18 +70,31 @@ func main() {
 		ob = onboard.New(rc, st, sess, log)
 		ob.Audit = au // nil wenn audit aus — auditLog ist nil-safe
 	}
-	// CmdHook-Kette: onboard faengt zuerst, dann audit (!audit).
-	// Muss auch ohne onboard greifen — sonst ist !audit bei
-	// audit-only-Konfiguration tot.
-	if ob != nil || au != nil {
+
+	// Automod-Modul: Raid-Detektor (schlafende Versicherung) +
+	// Moderations-Werkzeug (!mute/!unmute/!muted, /automod).
+	var am *automod.Service
+	if cfg.Features.AutoMod {
+		am = automod.New(rc, st, sess, log, sess.ConnectedAt)
+		am.Audit = au // nil-safe: audit aus = kein Log
+		am.Links = b  // Admin-Einmal-Links in Alarm-PMs
+	}
+	// CmdHook-Kette: onboard faengt zuerst, dann audit (!audit),
+	// dann automod (!mute/!unmute/!muted). Muss auch ohne onboard
+	// greifen — sonst ist !audit bei audit-only-Konfiguration tot.
+	if ob != nil || au != nil || am != nil {
 		b.CmdHook = func(clid, cldbid, nick string, sgs []string,
 			cmd string, args []string, replyFn func(string)) bool {
 			if ob != nil && ob.CmdHook(clid, cldbid, nick, sgs,
 				cmd, args, replyFn) {
 				return true
 			}
-			if au != nil {
-				return au.CmdHook(clid, cldbid, nick, sgs, cmd,
+			if au != nil && au.CmdHook(clid, cldbid, nick, sgs,
+				cmd, args, replyFn) {
+				return true
+			}
+			if am != nil {
+				return am.CmdHook(clid, cldbid, nick, sgs, cmd,
 					args, replyFn)
 			}
 			return false
@@ -90,6 +104,9 @@ func main() {
 	sess.NotifyFunc = func(name string, props map[string]string) {
 		switch name {
 		case "notifytextmessage":
+			if am != nil {
+				am.OnText(props) // Flood-/Wort-Zaehler (vor Command-Parse)
+			}
 			b.HandleTextMessage(props)
 		case "notifycliententerview":
 			if ob != nil {
@@ -97,6 +114,9 @@ func main() {
 			}
 			if au != nil {
 				au.OnEnter(props)
+			}
+			if am != nil {
+				am.OnEnter(props) // Raid-Zaehler
 			}
 			b.OnEnterHome(props) // Home-Channel-Hinweis (intern rate-limitiert)
 		case "notifyclientleftview":
@@ -141,9 +161,12 @@ func main() {
 	if ob != nil {
 		webSrv.Community = ob // /community-Admin-Seite
 	}
+	if am != nil {
+		webSrv.AutoMod = am // /automod-Moderations-Seite
+	}
 	webSrv.QueryInfo = func() web.QueryStatus {
 		st := web.QueryStatus{Connected: sess.IsOpen(),
-			Since: sess.ConnectedAt(),
+			Since:   sess.ConnectedAt(),
 			HomeCid: sess.HomeCid(), CalCid: sess.CalCid()}
 		if r := sess.Exec((&query.Command{Name: "clientlist"}).
 			F("-uid")); r.OK {
@@ -193,6 +216,9 @@ func main() {
 	rem := remind.New(rc, st, sess, sy, log)
 	rem.Links = b // personalisierte One-Click-Links in Reminder-PMs
 	go rem.Run()
+	if am != nil {
+		go am.Run(ctx) // Auto-Unmute-Ticker
+	}
 
 	// License/upstream watchdog: warns before the beta license expires
 	// and when new TS6 server releases appear (daily; status in /admin).

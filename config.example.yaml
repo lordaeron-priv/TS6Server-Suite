@@ -83,6 +83,23 @@ onboard:
 audit:
   retention_days: 180            # entries older than N days are purged
 
+# AutoMod (features.automod must be true): raid detector (dormant
+# insurance — join-rate alarm → admin PMs + /automod batch actions)
+# + moderation tools (!mute/!unmute/!muted, auto-unmute, flood/word
+# consequence on visible surfaces only: bot home channel, bot PMs,
+# server chat). NOTE: PMs between users are invisible to a query
+# client — no global PM monitoring exists.
+automod:
+  muted_group: 0                 # sgid of a "Muted" server group
+                                 # (i_client_talk_power = -1); 0 = off
+  mute_min: 60                   # default mute duration in minutes
+  raid_joins: 8                  # weighted joins within window → alarm
+  raid_window: 60                # sliding window (seconds)
+  known_factor: 30               # weight % for known cldbids (members)
+  flood_msgs: 8                  # msgs/user in window → warn → mute
+  flood_window: 30               # flood window (seconds)
+  words: ""                      # banned words csv (home channel only)
+
 calendar:
   channel_name: "📅 Kalender"    # display channel ("" = off)
   channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"

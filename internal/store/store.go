@@ -99,6 +99,19 @@ type Ban struct {
 	Reason  string
 }
 
+// Mute = eintrag in der Muted-Gruppe (automod): talk_power=0,
+// bis <Until> (0 = unbefristet). Actor = wer stumm geschaltet hat
+// ("" = automod selbst).
+type Mute struct {
+	Cldbid      string
+	Nick        string
+	Until       int64
+	Reason      string
+	ActorCldbid string
+	ActorNick   string
+	TS          int64
+}
+
 // Store = DB-Handle.
 type Store struct{ db *sql.DB }
 
@@ -967,14 +980,14 @@ func (s *Store) VouchPrune(age time.Duration) (int64, error) {
 
 // AuditEvent = eine Zeile des Audit-Logs.
 type AuditEvent struct {
-	ID         int64
-	TS         int64
-	Kind       string // join|leave|timeout|kick_channel|kick|ban|move|chan_*|serveredit|grant|memberkey|vouch
-	ActorCldbid string
-	ActorNick  string
+	ID           int64
+	TS           int64
+	Kind         string // join|leave|timeout|kick_channel|kick|ban|move|chan_*|serveredit|grant|memberkey|vouch
+	ActorCldbid  string
+	ActorNick    string
 	TargetCldbid string
-	TargetNick string
-	Detail     string
+	TargetNick   string
+	Detail       string
 }
 
 // AuditAdd haengt einen Eintrag an das Audit-Log (append-only).
@@ -1215,10 +1228,73 @@ CREATE TABLE IF NOT EXISTS audit_events (
   target_nick TEXT NOT NULL DEFAULT '',
   detail TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS mutes (
+  cldbid TEXT PRIMARY KEY,
+  nick TEXT NOT NULL DEFAULT '',
+  until INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL DEFAULT '',
+  actor_cldbid TEXT NOT NULL DEFAULT '',
+  actor_nick TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(ts);
 CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit_events(kind);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `
+
+// MuteAdd legt/ersetzt einen Mute-Eintrag.
+func (s *Store) MuteAdd(m *Mute) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO mutes
+		(cldbid,nick,until,reason,actor_cldbid,actor_nick,ts)
+		VALUES (?,?,?,?,?,?,?)`,
+		m.Cldbid, m.Nick, m.Until, m.Reason,
+		m.ActorCldbid, m.ActorNick, m.TS)
+	return err
+}
+
+// MuteDel entfernt einen Mute-Eintrag.
+func (s *Store) MuteDel(cldbid string) error {
+	_, err := s.db.Exec(`DELETE FROM mutes WHERE cldbid=?`, cldbid)
+	return err
+}
+
+// MuteList = alle aktiven Mutes (Ablauf zuerst: unbefristete zuletzt).
+func (s *Store) MuteList() []Mute {
+	rows, err := s.db.Query(`SELECT cldbid,nick,until,reason,
+		actor_cldbid,actor_nick,ts FROM mutes
+		ORDER BY CASE WHEN until=0 THEN 1 ELSE 0 END, until`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Mute
+	for rows.Next() {
+		var m Mute
+		rows.Scan(&m.Cldbid, &m.Nick, &m.Until, &m.Reason,
+			&m.ActorCldbid, &m.ActorNick, &m.TS)
+		out = append(out, m)
+	}
+	return out
+}
+
+// MutesDue = abgelaufene Mutes (until>0 und <= nowTS).
+func (s *Store) MutesDue(nowTS int64) []Mute {
+	rows, err := s.db.Query(`SELECT cldbid,nick,until,reason,
+		actor_cldbid,actor_nick,ts FROM mutes
+		WHERE until>0 AND until<=?`, nowTS)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Mute
+	for rows.Next() {
+		var m Mute
+		rows.Scan(&m.Cldbid, &m.Nick, &m.Until, &m.Reason,
+			&m.ActorCldbid, &m.ActorNick, &m.TS)
+		out = append(out, m)
+	}
+	return out
+}
 
 // migrations: ALTER fuer DBs aus der Geruest-Version
 // (Fehler wie "duplicate column" werden ignoriert).

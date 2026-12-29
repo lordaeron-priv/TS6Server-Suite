@@ -11,5 +11,6 @@
   <a class="btn dim{{if eq .Nav "new"}} act{{end}}" href="/new">{{.Tr "ui.new"}}</a>
   {{if .HasAudit}}<a class="btn dim{{if eq .Nav "audit"}} act{{end}}" href="/audit">{{.Tr "ui.au.h"}}</a>{{end}}
   {{if .HasOnboard}}<a class="btn dim{{if eq .Nav "community"}} act{{end}}" href="/community">{{.Tr "ui.co.h"}}</a>{{end}}
+  {{if .HasAutoMod}}<a class="btn dim{{if eq .Nav "automod"}} act{{end}}" href="/automod">{{.Tr "ui.am.h"}}</a>{{end}}
 </nav>
 {{end}}

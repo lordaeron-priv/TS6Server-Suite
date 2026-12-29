@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/automod"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/onboard"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
@@ -22,25 +23,25 @@ import (
 type testBot struct{}
 
 func (testBot) RedeemToken(string) (string, string, []string,
-	bool, bool) {
-	return "", "", nil, false, false
+	bool, string, bool) {
+	return "", "", nil, false, "", false
 }
 func (testBot) RedeemTokenFor(string, string) (string, string,
 	[]string, bool) {
 	return "", "", nil, false
 }
-func (testBot) PMUser(string, string) {}
+func (testBot) PMUser(string, string)      {}
 func (testBot) AnnounceEvent(*store.Event) {}
 
 // tokBot loest genau den Token "good" ein (Action-Link-Tests).
 type tokBot struct{ testBot }
 
 func (tokBot) RedeemToken(t string) (string, string, []string,
-	bool, bool) {
+	bool, string, bool) {
 	if t == "good" {
-		return "9", "Gandalf", []string{"7"}, false, true
+		return "9", "Gandalf", []string{"7"}, false, "", true
 	}
-	return "", "", nil, false, false
+	return "", "", nil, false, "", false
 }
 
 // fakeGate = CommunityGate-Fassade (zeichnet approve/memberkey auf).
@@ -245,7 +246,7 @@ func TestAdminDashboard(t *testing.T) {
 		StartTS: time.Now().Add(time.Hour).Unix()})
 	srv.QueryInfo = func() QueryStatus {
 		return QueryStatus{Connected: true,
-			Since: time.Now().Add(-time.Hour),
+			Since:   time.Now().Add(-time.Hour),
 			HomeCid: "24", CalCid: "55", Online: 3}
 	}
 	srv.Community = &fakeGate{} // 1 offener Vouch
@@ -346,5 +347,113 @@ func TestCommunity(t *testing.T) {
 		!strings.Contains(w3.Header().Get("Location"), "key=KEY123") {
 		t.Fatalf("memberkey: code=%d keyed=%q loc=%q",
 			w3.Code, gate.keyed, w3.Header().Get("Location"))
+	}
+}
+
+// fakeAutoMod = AutoModGate-Fassade (zeichnet Aktionen auf).
+type fakeAutoMod struct {
+	mutedBy, unmutedBy string
+	kickN, banN        int
+	kicked, banned     bool
+	flagged            []automod.Flagged
+	mutes              []store.Mute
+}
+
+func (f *fakeAutoMod) Flagged() []automod.Flagged { return f.flagged }
+func (f *fakeAutoMod) LastAlarm() time.Time {
+	return time.Unix(1_700_000_000, 0)
+}
+func (f *fakeAutoMod) WindowLoad() float64 { return 2.5 }
+func (f *fakeAutoMod) Muted() []store.Mute { return f.mutes }
+func (f *fakeAutoMod) Mute(db, n string, mins int, reason,
+	ac, an string) error {
+	f.mutedBy = db + "/" + ac
+	return nil
+}
+func (f *fakeAutoMod) Unmute(db, ac, an string) error {
+	f.unmutedBy = db + "/" + ac
+	return nil
+}
+func (f *fakeAutoMod) KickFlagged(ac, an string) int {
+	f.kicked = true
+	return f.kickN
+}
+func (f *fakeAutoMod) BanFlagged(ac, an string) int {
+	f.banned = true
+	return f.banN
+}
+
+// /automod: Admin-Gate + Seite rendert Flagged/Muted +
+// Aktionen laufen ueber die Fassade mit Session-Identitaet.
+func TestAutomod(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	gate := &fakeAutoMod{
+		flagged: []automod.Flagged{
+			{Clid: "10", Cldbid: "200", Nick: "raider1", TS: 1}},
+		mutes: []store.Mute{
+			{Cldbid: "9", Nick: "Frodo", Until: 1_800_000_000,
+				Reason: "spam", ActorNick: "Root"}},
+		kickN: 3, banN: 3}
+	srv.AutoMod = gate
+
+	rec := httptest.NewRecorder()
+	srv.newSession(rec, session{admin: true, nick: "Admin"})
+	adminCookie := rec.Header().Get("Set-Cookie")
+
+	// Gate: ohne Session geblockt
+	h := srv.gateAdmin(srv.automodPage)
+	r0, w0 := httptest.NewRequest("GET", "/automod", nil),
+		httptest.NewRecorder()
+	h(w0, r0)
+	if w0.Code == http.StatusOK {
+		t.Fatal("automod ohne Session offen")
+	}
+
+	// Seite rendert Flagged + Muted
+	r1 := httptest.NewRequest("GET", "/automod", nil)
+	r1.Header.Set("Cookie", adminCookie)
+	w1 := httptest.NewRecorder()
+	h(w1, r1)
+	body := w1.Body.String()
+	if w1.Code != http.StatusOK ||
+		!strings.Contains(body, "raider1") ||
+		!strings.Contains(body, "Frodo") {
+		t.Fatalf("page: code=%d body=%q", w1.Code, body)
+	}
+
+	// mute-POST mit Session-Identitaet
+	form := url.Values{"cldbid": {"55"}, "minutes": {"30"},
+		"reason": {"spam"}}
+	r2 := httptest.NewRequest("POST", "/automod/mute",
+		strings.NewReader(form.Encode()))
+	r2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r2.Header.Set("Cookie", adminCookie)
+	w2 := httptest.NewRecorder()
+	srv.gateAdmin(srv.automodMute)(w2, r2)
+	if w2.Code != http.StatusSeeOther || gate.mutedBy != "55/" {
+		t.Fatalf("mute: code=%d by=%q", w2.Code, gate.mutedBy)
+	}
+
+	// unmute + batch kick/ban
+	r3 := httptest.NewRequest("POST", "/automod/unmute",
+		strings.NewReader(url.Values{"cldbid": {"9"}}.Encode()))
+	r3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r3.Header.Set("Cookie", adminCookie)
+	w3 := httptest.NewRecorder()
+	srv.gateAdmin(srv.automodUnmute)(w3, r3)
+	if w3.Code != http.StatusSeeOther || gate.unmutedBy != "9/" {
+		t.Fatalf("unmute: %v", gate.unmutedBy)
+	}
+	r4 := httptest.NewRequest("POST", "/automod/kickall", nil)
+	r4.Header.Set("Cookie", adminCookie)
+	srv.gateAdmin(srv.automodKickAll)(httptest.NewRecorder(), r4)
+	if !gate.kicked {
+		t.Fatal("kickall nicht ausgeloest")
+	}
+	r5 := httptest.NewRequest("POST", "/automod/banall", nil)
+	r5.Header.Set("Cookie", adminCookie)
+	srv.gateAdmin(srv.automodBanAll)(httptest.NewRecorder(), r5)
+	if !gate.banned {
+		t.Fatal("banall nicht ausgeloest")
 	}
 }

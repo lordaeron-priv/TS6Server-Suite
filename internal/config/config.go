@@ -103,7 +103,32 @@ type Config struct {
 	// Audit (features.audit): append-only Event-Log → /audit.
 	Audit AuditConf `yaml:"audit"`
 
+	// AutoMod (features.automod): Raid-Detektor (schlafende
+	// Versicherung) + Moderations-Werkzeug (Muted-Gruppe).
+	AutoMod AutoModConf `yaml:"automod"`
+
 	Features FeatureSet `yaml:"features"`
+}
+
+// AutoModConf = Raid-/Moderations-Konfiguration.
+type AutoModConf struct {
+	// Gewichtete Joins im Fenster, ab denen Alarm geht (Default 8)
+	RaidJoins int `yaml:"raid_joins"`
+	// Sliding-Window der Join-Zaehlung in Sekunden (Default 60)
+	RaidWindow int `yaml:"raid_window"`
+	// Gewicht bekannter cldbids in % (Default 30 — Gilden-Joins
+	// duerfen den Alarm kaum mitbelegen, Fremde voll)
+	KnownFactor int `yaml:"known_factor"`
+	// sgid der Muted-Servergruppe (talk_power=0; 0 = Mute aus)
+	MutedGroup int `yaml:"muted_group"`
+	// Default-Mute-Dauer in Minuten (!mute ohne Angabe, Auto-Mutes)
+	MuteMin int `yaml:"mute_min"`
+	// Nachrichten/User im Fenster ab denen gewarnt wird (Default 8)
+	FloodMsgs int `yaml:"flood_msgs"`
+	// Flood-Fenster in Sekunden (Default 30)
+	FloodWindow int `yaml:"flood_window"`
+	// Blockliste (csv, Case-insensitive Substring; Home-Channel only)
+	Words string `yaml:"words"`
 }
 
 // AuditConf = Event-Log-Konfiguration.
@@ -482,6 +507,25 @@ func Load(path string) (*Config, error) {
 	if c.License.Expiry == "" {
 		c.License.Expiry = "2027-02-01" // per beta15 release notes
 	}
+	// AutoMod-Defaults
+	if c.AutoMod.RaidJoins <= 0 {
+		c.AutoMod.RaidJoins = 8
+	}
+	if c.AutoMod.RaidWindow <= 0 {
+		c.AutoMod.RaidWindow = 60
+	}
+	if c.AutoMod.KnownFactor <= 0 {
+		c.AutoMod.KnownFactor = 30
+	}
+	if c.AutoMod.MuteMin <= 0 {
+		c.AutoMod.MuteMin = 60
+	}
+	if c.AutoMod.FloodMsgs <= 0 {
+		c.AutoMod.FloodMsgs = 8
+	}
+	if c.AutoMod.FloodWindow <= 0 {
+		c.AutoMod.FloodWindow = 30
+	}
 	if c.DBPath == "" {
 		c.DBPath = "suite.db"
 	}
@@ -599,6 +643,10 @@ var SettingKeys = []string{
 	"web.public_url", "bot.lang", "bot.token_min", "calendar.channel_name",
 	"calendar.channel_desc", "calendar.admins", "calendar.planners",
 	"remind.default_min", "license.warn_days", "license.expiry",
+	"automod.raid_joins", "automod.raid_window",
+	"automod.known_factor", "automod.muted_group",
+	"automod.mute_min", "automod.flood_msgs",
+	"automod.flood_window", "automod.words",
 }
 
 // applySetting setzt einen effektiven Wert live in der Config
@@ -685,6 +733,36 @@ func (c *Config) applySetting(key, val string) {
 		if _, err := time.Parse("2006-01-02", val); err == nil {
 			c.License.Expiry = val
 		}
+	case "automod.raid_joins":
+		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+			c.AutoMod.RaidJoins = n
+		}
+	case "automod.raid_window":
+		if n, err := strconv.Atoi(val); err == nil && n >= 10 && n <= 3600 {
+			c.AutoMod.RaidWindow = n
+		}
+	case "automod.known_factor":
+		if n, err := strconv.Atoi(val); err == nil && n >= 0 && n <= 100 {
+			c.AutoMod.KnownFactor = n
+		}
+	case "automod.muted_group":
+		if n, err := strconv.Atoi(val); err == nil && n >= 0 {
+			c.AutoMod.MutedGroup = n
+		}
+	case "automod.mute_min":
+		if n, err := strconv.Atoi(val); err == nil && n > 0 && n <= 10080 {
+			c.AutoMod.MuteMin = n
+		}
+	case "automod.flood_msgs":
+		if n, err := strconv.Atoi(val); err == nil && n > 0 {
+			c.AutoMod.FloodMsgs = n
+		}
+	case "automod.flood_window":
+		if n, err := strconv.Atoi(val); err == nil && n >= 5 && n <= 600 {
+			c.AutoMod.FloodWindow = n
+		}
+	case "automod.words":
+		c.AutoMod.Words = val
 	}
 }
 
@@ -722,6 +800,22 @@ func (c Config) Value(key string) string {
 		return strconv.Itoa(c.License.WarnDays)
 	case "license.expiry":
 		return c.License.Expiry
+	case "automod.raid_joins":
+		return strconv.Itoa(c.AutoMod.RaidJoins)
+	case "automod.raid_window":
+		return strconv.Itoa(c.AutoMod.RaidWindow)
+	case "automod.known_factor":
+		return strconv.Itoa(c.AutoMod.KnownFactor)
+	case "automod.muted_group":
+		return strconv.Itoa(c.AutoMod.MutedGroup)
+	case "automod.mute_min":
+		return strconv.Itoa(c.AutoMod.MuteMin)
+	case "automod.flood_msgs":
+		return strconv.Itoa(c.AutoMod.FloodMsgs)
+	case "automod.flood_window":
+		return strconv.Itoa(c.AutoMod.FloodWindow)
+	case "automod.words":
+		return c.AutoMod.Words
 	}
 	return ""
 }

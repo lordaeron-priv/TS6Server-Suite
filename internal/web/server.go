@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/automod"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/cal"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
@@ -46,7 +47,7 @@ var content embed.FS
 // PM-Versand an cldbids fuer Standby-Nachrueck-Infos).
 type TokenRedeemer interface {
 	RedeemToken(token string) (cldbid, nick string, sgs []string,
-		admin, ok bool)
+		admin bool, next string, ok bool)
 	// RedeemTokenFor = Token+Nick-Login (Formular): der Token wird
 	// nur bei Nick-Match verbraucht.
 	RedeemTokenFor(token, nick string) (cldbid, realNick string,
@@ -103,6 +104,10 @@ type Server struct {
 	// (nil wenn features.onboard aus — Route wird nicht gemountet).
 	Community CommunityGate
 
+	// AutoMod = optionale automod-Fassade fuer /automod
+	// (nil wenn features.automod aus — Route nicht gemountet).
+	AutoMod AutoModGate
+
 	// Extra = zusaetzliche Routen von Suite-Modulen (vor Run()
 	// registrieren — z.B. Webhook-Endpoints von internal/hooks).
 	Extra []ExtraRoute
@@ -115,6 +120,20 @@ type CommunityGate interface {
 	Approve(guestCldbid, actorCldbid, actorNick string) error
 	MemberKey(guestCldbid, actorCldbid, actorNick string) (key string,
 		pmSent bool, err error)
+}
+
+// AutoModGate = Fassade des automod-Moduls fuer die /automod-
+// Mod-Seite (Raid-Flagged-Set + Muted-Liste + Batch-Aktionen).
+type AutoModGate interface {
+	Flagged() []automod.Flagged
+	LastAlarm() time.Time
+	WindowLoad() float64
+	Muted() []store.Mute
+	Mute(cldbid, nick string, minutes int, reason,
+		actorCldbid, actorNick string) error
+	Unmute(cldbid, actorCldbid, actorNick string) error
+	KickFlagged(actorCldbid, actorNick string) int
+	BanFlagged(actorCldbid, actorNick string) int
 }
 
 // ExtraRoute = Pattern + Handler eines Moduls im selben Mux.
@@ -304,6 +323,18 @@ func (s *Server) Run() error {
 			s.gateAdmin(s.communityApprove))
 		mux.HandleFunc("POST /community/memberkey",
 			s.gateAdmin(s.communityMemberkey))
+	}
+	// /automod = Moderations-Seite (features.automod): Raid-Flagged-
+	// Set mit Batch-Aktionen + Muted-Liste mit Unmute-Buttons.
+	if s.AutoMod != nil {
+		mux.HandleFunc("GET /automod", s.gateAdmin(s.automodPage))
+		mux.HandleFunc("POST /automod/mute", s.gateAdmin(s.automodMute))
+		mux.HandleFunc("POST /automod/unmute",
+			s.gateAdmin(s.automodUnmute))
+		mux.HandleFunc("POST /automod/kickall",
+			s.gateAdmin(s.automodKickAll))
+		mux.HandleFunc("POST /automod/banall",
+			s.gateAdmin(s.automodBanAll))
 	}
 	mux.HandleFunc("GET /theme", s.setTheme)
 	mux.HandleFunc("GET /lang", s.setLang)
@@ -548,7 +579,7 @@ func (s *Server) gateAdmin(next http.HandlerFunc) http.HandlerFunc {
 // einem Bot-Link (Reminder-PM): einl loggen + RSVP in einem Klick.
 func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	cldbid, nick, sgs, adm, ok := s.bot.RedeemToken(q.Get("t"))
+	cldbid, nick, sgs, adm, next, ok := s.bot.RedeemToken(q.Get("t"))
 	if !ok {
 		s.err(w, r, "err.token", http.StatusForbidden)
 		return
@@ -566,6 +597,13 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if adm {
+		// Vom Token hinterlegtes Ziel (Alarm-PMs → /automod) hat
+		// Vorrang — nur interne Pfade zulaessig (Open-Redirect).
+		if strings.HasPrefix(next, "/") &&
+			!strings.HasPrefix(next, "//") {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
 	}
@@ -725,29 +763,30 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 // ---------- ViewModels ----------
 
 type vm struct {
-	LoggedIn  bool
-	Nav       string // aktive Admin-Sektion (admnav-Highlight)
-	CanPlan   bool
-	IsAdmin   bool // admin_token-Session (Admin-Center-Zugang)
-	HasAudit  bool // features.audit → /audit-Link im Admin-Center
+	LoggedIn   bool
+	Nav        string // aktive Admin-Sektion (admnav-Highlight)
+	CanPlan    bool
+	IsAdmin    bool // admin_token-Session (Admin-Center-Zugang)
+	HasAudit   bool // features.audit → /audit-Link im Admin-Center
 	HasOnboard bool // /community-Link (Onboard-Fassade verdrahtet)
-	CanEdit   bool
-	Nick      string
-	PublicURL string
-	ThemeCSS  string
-	ThemeCSS2 string // Extra-Stylesheet eines Disk-Themes ("" = keins)
-	Theme     string
-	Banner    string
-	Logo      string
-	Themes    []string
-	ThemeSelf bool // Theme kommt aus dem rc_theme-Cookie (nicht config)
-	Lang      string
-	LangSelf  bool // Sprache kommt aus dem rc_lang-Cookie (nicht bot.lang)
-	Types     []string
-	Roles     []string
-	Classes   []string
-	Templates []store.Template
-	TplGroups []tplGroup // Vorlagen nach Typ gruppiert (Instanz-Select)
+	HasAutoMod bool // /automod-Link (automod-Fassade verdrahtet)
+	CanEdit    bool
+	Nick       string
+	PublicURL  string
+	ThemeCSS   string
+	ThemeCSS2  string // Extra-Stylesheet eines Disk-Themes ("" = keins)
+	Theme      string
+	Banner     string
+	Logo       string
+	Themes     []string
+	ThemeSelf  bool // Theme kommt aus dem rc_theme-Cookie (nicht config)
+	Lang       string
+	LangSelf   bool // Sprache kommt aus dem rc_lang-Cookie (nicht bot.lang)
+	Types      []string
+	Roles      []string
+	Classes    []string
+	Templates  []store.Template
+	TplGroups  []tplGroup // Vorlagen nach Typ gruppiert (Instanz-Select)
 }
 
 type tplGroup struct {
@@ -776,10 +815,11 @@ func (s *Server) baseVM(r *http.Request) vm {
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
 		HasAudit: cfg.Features.Audit, HasOnboard: s.Community != nil,
-		PublicURL: cfg.Web.PublicURL,
-		ThemeCSS:  cfg.Web.ThemeCSS,
-		ThemeCSS2: config.ThemeCSSURL(theme),
-		Theme:     theme, Banner: banner, Logo: logo,
+		HasAutoMod: s.AutoMod != nil,
+		PublicURL:  cfg.Web.PublicURL,
+		ThemeCSS:   cfg.Web.ThemeCSS,
+		ThemeCSS2:  config.ThemeCSSURL(theme),
+		Theme:      theme, Banner: banner, Logo: logo,
 		Themes: config.ThemeNames(), ThemeSelf: self,
 		Lang: lang, LangSelf: lang != cfg.Bot.Lang,
 		Types: EventTypes, Roles: Roles, Classes: cal.Classes,
@@ -1296,6 +1336,12 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		{Name: "Webhooks", On: c.Features.Webhooks,
 			Detail: strconv.Itoa(len(c.Webhooks.Feeds)) + " feeds"},
 	}
+	if s.AutoMod != nil {
+		muted := s.AutoMod.Muted()
+		m.Mods = append(m.Mods, modRow{Name: "Automod", On: true,
+			Detail: "sgid " + strconv.Itoa(c.AutoMod.MutedGroup) +
+				" · " + strconv.Itoa(len(muted)) + " muted → /automod"})
+	}
 	if s.Community != nil {
 		m.Vouches = len(s.Community.PendingVouches())
 	}
@@ -1357,7 +1403,7 @@ func (s *Server) adminThemes(w http.ResponseWriter, r *http.Request) {
 		TErr       string
 		DiskThemes []string
 	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
-		TErr: r.URL.Query().Get("terr"),
+		TErr:       r.URL.Query().Get("terr"),
 		DiskThemes: config.DiskThemeNames()}
 	m.vm.Nav = "themes"
 	s.render(w, "adminthemes.html", m)
@@ -1566,11 +1612,11 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		events = events[:per]
 	}
 	type row struct {
-		TS      string
-		Kind    string
-		Actor   string
-		Target  string
-		Detail  string
+		TS     string
+		Kind   string
+		Actor  string
+		Target string
+		Detail string
 	}
 	rows := make([]row, 0, len(events))
 	for _, e := range events {
@@ -1587,21 +1633,21 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 			target += " (" + e.TargetCldbid + ")"
 		}
 		rows = append(rows, row{
-			TS: time.Unix(e.TS, 0).Format("2006-01-02 15:04:05"),
-			Kind:    e.Kind,
-			Actor:   actor,
-			Target:  target,
-			Detail:  e.Detail,
+			TS:     time.Unix(e.TS, 0).Format("2006-01-02 15:04:05"),
+			Kind:   e.Kind,
+			Actor:  actor,
+			Target: target,
+			Detail: e.Detail,
 		})
 	}
 	m := struct {
 		vm
-		Rows   []row
-		Kinds  []string
-		Kind   string
-		Q      string
-		Page   int
-		More   bool
+		Rows  []row
+		Kinds []string
+		Kind  string
+		Q     string
+		Page  int
+		More  bool
 	}{vm: s.baseVM(r), Rows: rows, Kinds: audit.Kinds,
 		Kind: kind, Q: search, Page: page, More: more}
 	m.vm.Nav = "audit"
@@ -1647,7 +1693,7 @@ func (s *Server) communityPage(w http.ResponseWriter, r *http.Request) {
 		Key     string // frisch erzeugter Memberkey (nur Offline-Gaeste)
 		KeyFor  string
 	}{vm: s.baseVM(r), Vouches: s.Community.PendingVouches(),
-		Key: r.URL.Query().Get("key"),
+		Key:    r.URL.Query().Get("key"),
 		KeyFor: r.URL.Query().Get("keyfor")}
 	m.vm.Nav = "community"
 	s.render(w, "community.html", m)
@@ -1686,6 +1732,75 @@ func (s *Server) communityMemberkey(w http.ResponseWriter,
 	}
 	http.Redirect(w, r, "/community?key="+url.QueryEscape(key)+
 		"&keyfor="+url.QueryEscape(guest), http.StatusSeeOther)
+}
+
+// ---------- AutoMod (features.automod) ----------
+
+// automodPage = Moderations-Seite: Raid-Flagged-Set (Batch-Buttons),
+// Muted-Liste + Mute-Formular.
+func (s *Server) automodPage(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
+		Flagged  []automod.Flagged
+		Muted    []store.Mute
+		AlarmStr string
+		Window   float64
+		Done     string // "kick"|"ban" nach Batch-Aktion
+		DoneN    int
+	}{vm: s.baseVM(r),
+		Flagged: s.AutoMod.Flagged(),
+		Muted:   s.AutoMod.Muted(),
+		Window:  s.AutoMod.WindowLoad(),
+		Done:    r.URL.Query().Get("done")}
+	m.DoneN, _ = strconv.Atoi(r.URL.Query().Get("n"))
+	m.AlarmStr = "—"
+	if la := s.AutoMod.LastAlarm(); !la.IsZero() {
+		m.AlarmStr = la.Format("02.01. 15:04")
+	}
+	m.vm.Nav = "automod"
+	s.render(w, "automod.html", m)
+}
+
+func (s *Server) automodMute(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	cldbid := strings.TrimSpace(r.FormValue("cldbid"))
+	nick := strings.TrimSpace(r.FormValue("nick"))
+	if nick == "" {
+		nick = cldbid
+	}
+	mins, _ := strconv.Atoi(r.FormValue("minutes"))
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	if cldbid == "" ||
+		s.AutoMod.Mute(cldbid, nick, mins, reason,
+			se.cldbid, se.nick) != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/automod", http.StatusSeeOther)
+}
+
+func (s *Server) automodUnmute(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	if s.AutoMod.Unmute(strings.TrimSpace(r.FormValue("cldbid")),
+		se.cldbid, se.nick) != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/automod", http.StatusSeeOther)
+}
+
+func (s *Server) automodKickAll(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	n := s.AutoMod.KickFlagged(se.cldbid, se.nick)
+	http.Redirect(w, r, "/automod?done=kick&n="+
+		strconv.Itoa(n), http.StatusSeeOther)
+}
+
+func (s *Server) automodBanAll(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	n := s.AutoMod.BanFlagged(se.cldbid, se.nick)
+	http.Redirect(w, r, "/automod?done=ban&n="+
+		strconv.Itoa(n), http.StatusSeeOther)
 }
 
 func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {

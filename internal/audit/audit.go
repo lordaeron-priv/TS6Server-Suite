@@ -71,12 +71,16 @@ const (
 	Grant       = "grant"
 	MemberKey   = "memberkey"
 	Vouch       = "vouch"
+	Raid        = "raid"   // automod: Raid-Alarm
+	Mute        = "mute"   // automod: Stummschaltung
+	Unmute      = "unmute" // automod: Aufhebung
+	ModAct      = "modact" // automod: Batch-Aktion (kick/ban-Set)
 )
 
 // Kinds = alle bekannten kinds (Filter-Dropdown der Web-Seite).
 var Kinds = []string{Join, Leave, Timeout, KickChannel, Kick, Ban,
 	Move, ChanCreate, ChanEdit, ChanDelete, ChanMove, ServerEdit,
-	Grant, MemberKey, Vouch}
+	Grant, MemberKey, Vouch, Raid, Mute, Unmute, ModAct}
 
 func New(cfg *config.Runtime, st *store.Store,
 	log *slog.Logger, connectedAt func() time.Time,
@@ -143,6 +147,7 @@ var feedKindsDefault = map[string]bool{
 	ChanCreate: true, ChanEdit: true, ChanDelete: true,
 	ChanMove: true, ServerEdit: true,
 	Grant: true, MemberKey: true, Vouch: true,
+	Raid: true, Mute: true, Unmute: true, ModAct: true,
 }
 
 // feed postet eine formatierte Zeile in den Feed-Channel, wenn

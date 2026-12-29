@@ -60,6 +60,27 @@
   <p class="hint">{{.Tr "ui.ad.listhint"}}</p>
 </div>
 </div>
+<div>
+<h2>{{.Tr "ui.am.thresh"}}</h2>
+<div class="panel">
+  <label>raid_joins <input type="number" min="1" name="k_automod.raid_joins"
+    value="{{index .Set "automod.raid_joins"}}" placeholder="{{.Yaml.Value "automod.raid_joins"}}"></label>
+  <label>raid_window (s) <input type="number" min="10" name="k_automod.raid_window"
+    value="{{index .Set "automod.raid_window"}}" placeholder="{{.Yaml.Value "automod.raid_window"}}"></label>
+  <label>known_factor (%) <input type="number" min="0" max="100" name="k_automod.known_factor"
+    value="{{index .Set "automod.known_factor"}}" placeholder="{{.Yaml.Value "automod.known_factor"}}"></label>
+  <label>muted_group (sgid) <input type="number" min="0" name="k_automod.muted_group"
+    value="{{index .Set "automod.muted_group"}}" placeholder="{{.Yaml.Value "automod.muted_group"}}"></label>
+  <label>mute_min <input type="number" min="1" name="k_automod.mute_min"
+    value="{{index .Set "automod.mute_min"}}" placeholder="{{.Yaml.Value "automod.mute_min"}}"></label>
+  <label>flood_msgs <input type="number" min="1" name="k_automod.flood_msgs"
+    value="{{index .Set "automod.flood_msgs"}}" placeholder="{{.Yaml.Value "automod.flood_msgs"}}"></label>
+  <label>flood_window (s) <input type="number" min="5" name="k_automod.flood_window"
+    value="{{index .Set "automod.flood_window"}}" placeholder="{{.Yaml.Value "automod.flood_window"}}"></label>
+  <label>words (csv) <input name="k_automod.words"
+    value="{{index .Set "automod.words"}}" placeholder="{{.Yaml.Value "automod.words"}}"></label>
+</div>
+</div>
 </div>
 
 <button class="btn">{{.Tr "ui.f.save"}}</button>

@@ -317,6 +317,13 @@ func (s *Session) ServerGroupAddClient(sgid, cldbid string) query.Result {
 		P("sgid", sgid).P("cldbid", cldbid))
 }
 
+// ServerGroupDelClient nimmt <cldbid> die Servergruppe <sgid> weg
+// (Unmute-Pfad des automod-Moduls).
+func (s *Session) ServerGroupDelClient(sgid, cldbid string) query.Result {
+	return s.Exec((&query.Command{Name: "servergroupdelclient"}).
+		P("sgid", sgid).P("cldbid", cldbid))
+}
+
 // PrivilegeKeyAdd erzeugt einen Einmal-Privilege-Key (tokentype=0)
 // fuer Servergruppe <sgid> — "" bei Fehler.
 func (s *Session) PrivilegeKeyAdd(sgid, desc string) (string, error) {

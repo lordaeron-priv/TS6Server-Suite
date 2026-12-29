@@ -243,10 +243,10 @@ func TestActionLinks(t *testing.T) {
 	// gemintete Tokens einloesbar, mit sgs
 	tok := strings.TrimPrefix(links["yes"],
 		"https://x.test/auth?e=42&a=yes&t=")
-	c, n, sgs, adm, ok := b.RedeemToken(tok)
-	if !ok || c != "5" || n != "N" || adm || len(sgs) != 1 ||
-		sgs[0] != "7" {
-		t.Fatalf("redeem: %v %q %q %v %v", ok, c, n, sgs, adm)
+	c, n, sgs, adm, next, ok := b.RedeemToken(tok)
+	if !ok || c != "5" || n != "N" || adm || next != "" ||
+		len(sgs) != 1 || sgs[0] != "7" {
+		t.Fatalf("redeem: %v %q %q %v %v %q", ok, c, n, sgs, adm, next)
 	}
 	if got := b.ActionLinks("", "N", nil, 42); got != nil {
 		t.Fatalf("leere cldbid: %v", got)
@@ -280,7 +280,7 @@ func TestCmdAdmin(t *testing.T) {
 		t.Fatalf("admin-pm=%v", q.pms)
 	}
 	tok := q.pms[0][strings.LastIndex(q.pms[0], "t=")+2:]
-	c, n, sgs, adm, ok := b.RedeemToken(tok)
+	c, n, sgs, adm, _, ok := b.RedeemToken(tok)
 	if !ok || !adm || c != "9" || n != "N" {
 		t.Fatalf("admin-redeem: %v %v %q %q", ok, adm, c, n)
 	}

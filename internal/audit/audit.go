@@ -85,8 +85,10 @@ func New(cfg *config.Runtime, st *store.Store,
 		connectedAt: connectedAt, res: res,
 		seen: map[string]ident{}}
 	if d := cfg.Snapshot().Audit.RetentionDays; d > 0 {
-		if n, err := st.AuditPrune(time.Duration(d) *
-			24 * time.Hour); err == nil && n > 0 {
+		n, err := st.AuditPrune(time.Duration(d) * 24 * time.Hour)
+		if err != nil {
+			log.Warn("audit: prune", "err", err)
+		} else if n > 0 {
 			log.Info("audit gepurged", "rows", n)
 		}
 	}
@@ -166,9 +168,15 @@ func (s *Service) feed(kind, actorNick, targetNick, detail string) {
 	if detail != "" {
 		detail = " — " + detail
 	}
-	s.res.PostToChannel(cid, []string{i18n.T(l, "au.feed",
+	if s.res.PostToChannel(cid, []string{i18n.T(l, "au.feed",
 		i18n.T(l, "au."+kind), nickEsc(actor), nickEsc(target),
-		nickEsc(detail))})
+		nickEsc(detail))}) == 0 {
+		// Vermutlich Channel geloescht → gecachte cid verwerfen,
+		// naechstes Event loest neu auf (Channel evtl. neu angelegt).
+		s.fcidMu.Lock()
+		s.fcid = ""
+		s.fcidMu.Unlock()
+	}
 }
 
 // feedKind: kind im aktiven Set? feed_kinds (csv) ersetzt Default.
@@ -306,7 +314,13 @@ func (s *Service) OnLeave(props map[string]string) {
 	clid := props["clid"]
 	s.mu.Lock()
 	id := s.seen[clid]
-	delete(s.seen, clid)
+	// reasonid=4 = Kick aus dem Channel: Client BLEIBT online
+	// (landet im Default-Channel) → Cache behalten, sonst
+	// verlieren Folge-Events die Identitaet (OnLeave hat keinen
+	// Resolver-Fallback — Offline-Client ist nicht aufloesbar).
+	if props["reasonid"] != "4" {
+		delete(s.seen, clid)
+	}
 	s.mu.Unlock()
 	// Props duerfen zusaetzliche Felder liefern (dann gewinnen sie).
 	if v := props["client_database_id"]; v != "" {

@@ -67,7 +67,11 @@ func main() {
 	if cfg.Features.Onboard {
 		ob = onboard.New(rc, st, sess, log)
 		ob.Audit = au // nil wenn audit aus — auditLog ist nil-safe
-		// CmdHook-Kette: onboard faengt zuerst, dann audit (!audit).
+	}
+	// CmdHook-Kette: onboard faengt zuerst, dann audit (!audit).
+	// Muss auch ohne onboard greifen — sonst ist !audit bei
+	// audit-only-Konfiguration tot.
+	if ob != nil || au != nil {
 		b.CmdHook = func(clid, cldbid, nick string, sgs []string,
 			cmd string, args []string, replyFn func(string)) bool {
 			if ob != nil && ob.CmdHook(clid, cldbid, nick, sgs,

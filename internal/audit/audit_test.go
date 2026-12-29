@@ -188,6 +188,88 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+// reasonid=4 (Channel-Kick): Client bleibt online → Cache-Eintrag
+// darf nicht geloescht werden (OnLeave kann offline nicht aufloesen).
+func TestChannelKickKeepsCache(t *testing.T) {
+	s, st := svc(t)
+	s.OnEnter(map[string]string{"clid": "5",
+		"client_database_id": "775", "client_nickname": "Gast",
+		"client_type": "0"})
+	s.OnLeave(map[string]string{"clid": "5", "reasonid": "4"})
+	s.OnLeave(map[string]string{"clid": "5", "reasonid": "8"})
+	e := st.AuditList("", "", 1, 0)[0]
+	if e.TargetNick != "Gast" {
+		t.Fatalf("nick nach channel-kick verloren: %+v", e)
+	}
+}
+
+// Feed: laute kinds posten ins Channel, leise (join) nicht;
+// feed_kinds-Config ersetzt das Default-Set.
+func TestFeed(t *testing.T) {
+	c := &config.Config{}
+	c.Audit.RetentionDays = 180
+	c.Audit.FeedChannel = "modlog"
+	rc := config.NewRuntime(c)
+	st, _ := store.Open(t.TempDir() + "/t.db")
+	defer st.Close()
+	res := &fakeRes{}
+	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func() time.Time { return time.Now().Add(-time.Minute) }, res)
+	s.Log(Kick, "9", "Boss", "2", "Bernd", "spam")
+	s.Log(Join, "", "", "1", "Anna", "")
+	if len(res.posts) != 1 || res.posts[0][:3] != "66|" {
+		t.Fatalf("posts=%v", res.posts)
+	}
+	// Config-Override: nur join → kick stumm.
+	c.Audit.FeedKinds = "join"
+	rc2 := config.NewRuntime(c)
+	s2 := New(rc2, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func() time.Time { return time.Now().Add(-time.Minute) }, res)
+	res.posts = nil
+	s2.Log(Kick, "9", "Boss", "2", "Bernd", "")
+	s2.Log(Join, "", "", "1", "Anna", "")
+	if len(res.posts) != 1 {
+		t.Fatalf("posts override=%v", res.posts)
+	}
+}
+
+// CmdHook !audit: Admin-Gate + Ausgabe.
+func TestCmdHook(t *testing.T) {
+	c := &config.Config{}
+	c.Audit.RetentionDays = 180
+	c.Calendar.Admins = []string{"25"}
+	rc := config.NewRuntime(c)
+	st, _ := store.Open(t.TempDir() + "/t.db")
+	defer st.Close()
+	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		func() time.Time { return time.Now().Add(-time.Minute) },
+		&fakeRes{})
+	replies := []string{}
+	reply := func(m string) { replies = append(replies, m) }
+	// Fremdes Kommando: kein Griff.
+	if s.CmdHook("1", "25", "A", nil, "ban", nil, reply) {
+		t.Fatal("fremdes cmd gefangen")
+	}
+	// Nicht-Admin: admin_only.
+	s.CmdHook("1", "77", "A", nil, "audit", nil, reply)
+	if len(replies) != 1 || replies[0] == "" {
+		t.Fatalf("gate: %v", replies)
+	}
+	st.AuditAdd(Kick, "9", "Boss", "2", "Bernd", "spam")
+	st.AuditAdd(Join, "", "", "1", "Anna", "")
+	replies = nil
+	s.CmdHook("1", "25", "A", nil, "audit",
+		[]string{"kick"}, reply)
+	if len(replies) != 1 {
+		t.Fatalf("kind-filter replies=%v", replies)
+	}
+	replies = nil
+	s.CmdHook("1", "25", "A", nil, "audit", nil, reply)
+	if len(replies) != 2 {
+		t.Fatalf("alle replies=%v", replies)
+	}
+}
+
 // Retention-Prune: negative age → cutoff in Zukunft → alles weg;
 // grosse age → nichts weg.
 func TestPrune(t *testing.T) {

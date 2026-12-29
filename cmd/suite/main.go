@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
@@ -139,6 +140,10 @@ func main() {
 	webSrv.OnChange = trigger
 	if ob != nil {
 		webSrv.Community = ob // /community-Admin-Seite
+	}
+	webSrv.QueryInfo = func() (bool, time.Time, string, string) {
+		return sess.IsOpen(), sess.ConnectedAt(),
+			sess.HomeCid(), sess.CalCid()
 	}
 
 	// Webhooks-Modul: GitHub-Push-Endpoints (+ RSS-Poller) →

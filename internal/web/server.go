@@ -94,6 +94,11 @@ type Server struct {
 	// watchdog shown on /admin (wired by main when licwatch runs).
 	LicStatus func() *licwatch.Status
 
+	// QueryInfo — optionale Statusquelle des Query-Clients fuer das
+	// /admin-Dashboard (verbunden-seit + Channel-Aufloesung).
+	QueryInfo func() (connected bool, since time.Time,
+		homeCid, calCid string)
+
 	// Community = optionale Onboard-Admin-Fassade fuer /community
 	// (nil wenn features.onboard aus — Route wird nicht gemountet).
 	Community CommunityGate
@@ -269,6 +274,9 @@ func (s *Server) Run() error {
 	mux.HandleFunc("POST /e/{id}/uncancel", s.gated(s.uncancel))
 	mux.HandleFunc("GET /admin", s.adminOnly(s.adminPage))
 	mux.HandleFunc("POST /admin", s.adminOnly(s.adminSave))
+	mux.HandleFunc("GET /admin/settings", s.adminOnly(s.adminSettings))
+	mux.HandleFunc("GET /admin/themes", s.adminOnly(s.adminThemes))
+	mux.HandleFunc("GET /admin/security", s.adminOnly(s.adminSecurity))
 	mux.HandleFunc("POST /admin/token", s.adminOnly(s.adminToken))
 	mux.HandleFunc("POST /admin/themes", s.adminOnly(s.themeUpload))
 	mux.HandleFunc("POST /admin/themes/{name}/delete",
@@ -713,6 +721,7 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 
 type vm struct {
 	LoggedIn  bool
+	Nav       string // aktive Admin-Sektion (admnav-Highlight)
 	CanPlan   bool
 	IsAdmin   bool // admin_token-Session (Admin-Center-Zugang)
 	HasAudit  bool // features.audit → /audit-Link im Admin-Center
@@ -1220,23 +1229,126 @@ func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- Admin-Center ----------
+//
+// Aufteilung (Sidebar-Nav "admnav"): /admin = Status-Dashboard
+// (Verbindung, Lizenz, Module, Aufgaben), /admin/settings =
+// Overlay-Formular, /admin/themes = Theme-Verwaltung,
+// /admin/security = Token + Lizenz-Details + Interface-Read-only.
 
-// adminPage = /admin-Formular (nur admin_token-Sessions).
+// modRow = eine Modul-Statuszeile auf dem Dashboard.
+type modRow struct {
+	Name   string
+	On     bool
+	Detail string // Aufloesungs-/Config-Hinweis (z.B. cid, Group-ID)
+}
+
+// adminPage = Dashboard: nur status-relevante Kacheln
+// (nur admin_token-Sessions).
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	c := s.cfg.Snapshot()
 	m := struct {
 		vm
-		Set        map[string]string // DB-Overlay-Werte
-		Yaml       config.Config     // config.yaml-Snapshot (Defaults)
-		Keys       []string
-		Flash      string
+		Connected bool
+		Since     time.Time
+		Lic       *licwatch.Status
+		Mods      []modRow
+		Vouches   int
+		Next      *store.Event
+	}{vm: s.baseVM(r)}
+	m.vm.Nav = "dash"
+	homeCid, calCid := "", ""
+	if s.QueryInfo != nil {
+		m.Connected, m.Since, homeCid, calCid = s.QueryInfo()
+	}
+	if s.LicStatus != nil {
+		m.Lic = s.LicStatus()
+	}
+	// Modul-Status: Feature an/aus + ob sein Ziel resolviert.
+	m.Mods = []modRow{
+		{Name: "Kalender", On: true,
+			Detail: c.Calendar.ChannelName + " → cid " + orDash(calCid)},
+		{Name: "Bot-Home", On: true,
+			Detail: homeName(c) + " → cid " + orDash(homeCid)},
+		{Name: "Onboard", On: c.Features.Onboard,
+			Detail: "member_group " +
+				strconv.Itoa(c.Onboard.MemberGroup)},
+		{Name: "Audit", On: c.Features.Audit,
+			Detail: orDash(c.Audit.FeedChannel)},
+		{Name: "Webhooks", On: c.Features.Webhooks,
+			Detail: strconv.Itoa(len(c.Webhooks.Feeds)) + " feeds"},
+	}
+	if s.Community != nil {
+		m.Vouches = len(s.Community.PendingVouches())
+	}
+	if evs, err := s.st.ListEvents(time.Now().Unix(), false); err == nil &&
+		len(evs) > 0 {
+		e := evs[0]
+		m.Next = &e
+	}
+	s.render(w, "admin.html", m)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
+}
+
+// homeName = Anzeigename des Ruhe-Channels (bot.home_channel,
+// Fallback calendar.channel_name) — identisch zu bot.homeName.
+func homeName(c config.Config) string {
+	if c.Bot.HomeChannel != "" {
+		return c.Bot.HomeChannel
+	}
+	return c.Calendar.ChannelName
+}
+
+// adminSettings = Overlay-Formular (Darstellung/Sprache/Kalender).
+func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
+		Set   map[string]string
+		Yaml  config.Config
+		Saved bool
+	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1"}
+	m.vm.Nav = "settings"
+	ov, err := s.st.AllSettings()
+	if err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	m.Set, m.Yaml = ov, s.yaml
+	s.render(w, "adminsettings.html", m)
+}
+
+// adminThemes = Theme-Verwaltung (Upload/Delete).
+func (s *Server) adminThemes(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
 		Saved      bool
-		TErr       string        // i18n-Key eines Theme-Upload-Fehlers
-		DiskThemes []string      // nachinstallierte Themes
-		Cfg        config.Config // effektive Werte + Query-Read-only
-		Lic        *licwatch.Status
+		TErr       string
+		DiskThemes []string
 	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
-		Keys: config.SettingKeys, Cfg: s.cfg.Snapshot(),
-		TErr: r.URL.Query().Get("terr"), DiskThemes: config.DiskThemeNames()}
+		TErr: r.URL.Query().Get("terr"),
+		DiskThemes: config.DiskThemeNames()}
+	m.vm.Nav = "themes"
+	s.render(w, "adminthemes.html", m)
+}
+
+// adminSecurity = Token + Lizenz-Details + Query-Read-only.
+func (s *Server) adminSecurity(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
+		Set   map[string]string
+		Yaml  config.Config
+		Flash string
+		Saved bool
+		Cfg   config.Config
+		Lic   *licwatch.Status
+	}{vm: s.baseVM(r), Saved: r.URL.Query().Get("saved") == "1",
+		Cfg: s.cfg.Snapshot()}
+	m.vm.Nav = "sec"
 	ov, err := s.st.AllSettings()
 	if err != nil {
 		s.err(w, r, "err.db", http.StatusInternalServerError)
@@ -1253,7 +1365,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		delete(s.flashes, c.Value)
 		s.mu.Unlock()
 	}
-	s.render(w, "admin.html", m)
+	s.render(w, "adminsec.html", m)
 }
 
 // adminSave: Overlay-Werte in DB + live in cfg anwenden.
@@ -1296,11 +1408,11 @@ func (s *Server) adminSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.changed() // Channel-Name/Desc koennen sich geaendert haben
-	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings?saved=1", http.StatusSeeOther)
 }
 
 // adminToken: neues admin_token generieren → Overlay + live.
-// Wird einmalig als Flash auf /admin angezeigt.
+// Wird einmalig als Flash auf /admin/security angezeigt.
 func (s *Server) adminToken(w http.ResponseWriter, r *http.Request) {
 	b := make([]byte, 16)
 	rand.Read(b)
@@ -1320,7 +1432,7 @@ func (s *Server) adminToken(w http.ResponseWriter, r *http.Request) {
 		s.flashes[c.Value] = tok
 		s.mu.Unlock()
 	}
-	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/security?saved=1", http.StatusSeeOther)
 }
 
 // rescanThemes: Disk-Themes neu einlesen; wurde das aktive Theme
@@ -1339,30 +1451,30 @@ func (s *Server) rescanThemes() {
 func (s *Server) themeUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		http.Redirect(w, r, "/admin?terr=err.themezip",
+		http.Redirect(w, r, "/admin/themes?terr=err.themezip",
 			http.StatusSeeOther)
 		return
 	}
 	f, hdr, err := r.FormFile("zip")
 	if err != nil {
-		http.Redirect(w, r, "/admin?terr=err.themezip",
+		http.Redirect(w, r, "/admin/themes?terr=err.themezip",
 			http.StatusSeeOther)
 		return
 	}
 	defer f.Close()
 	zr, err := zip.NewReader(f, hdr.Size)
 	if err != nil {
-		http.Redirect(w, r, "/admin?terr=err.themezip",
+		http.Redirect(w, r, "/admin/themes?terr=err.themezip",
 			http.StatusSeeOther)
 		return
 	}
 	if _, err := config.InstallThemeZip(zr, hdr.Filename); err != nil {
-		http.Redirect(w, r, "/admin?terr=err.themecss",
+		http.Redirect(w, r, "/admin/themes?terr=err.themecss",
 			http.StatusSeeOther)
 		return
 	}
 	s.rescanThemes()
-	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/themes?saved=1", http.StatusSeeOther)
 }
 
 // themeDelete entfernt ein nachinstalliertes Theme (nur Admins;
@@ -1373,7 +1485,7 @@ func (s *Server) themeDelete(w http.ResponseWriter, r *http.Request) {
 		os.RemoveAll(filepath.Join(config.ThemesDir(), name))
 		s.rescanThemes()
 	}
-	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/themes?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) templateDel(w http.ResponseWriter, r *http.Request) {

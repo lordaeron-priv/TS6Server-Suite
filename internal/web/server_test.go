@@ -235,6 +235,60 @@ func TestDetailActionParam(t *testing.T) {
 	}
 }
 
+// /admin-Dashboard: vier Status-Kacheln (Verbindung, Lizenz,
+// Module, Aufgaben) + Sidebar-Nav mit Active-State.
+func TestAdminDashboard(t *testing.T) {
+	srv, _, st := newTestServer(t)
+	st.CreateEvent(&store.Event{Title: "NächstRaid", State: "open",
+		StartTS: time.Now().Add(time.Hour).Unix()})
+	srv.QueryInfo = func() (bool, time.Time, string, string) {
+		return true, time.Now().Add(-time.Hour), "24", "55"
+	}
+	srv.Community = &fakeGate{} // 1 offener Vouch
+	rec := httptest.NewRecorder()
+	srv.newSession(rec, session{admin: true, nick: "Admin"})
+	req := httptest.NewRequest("GET", "/admin", nil)
+	req.Header.Set("Cookie", rec.Header().Get("Set-Cookie"))
+	w := httptest.NewRecorder()
+	srv.adminOnly(srv.adminPage)(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	body := w.Body.String()
+	for _, want := range []string{
+		"Verbindung", "Query verbunden", "Module", "Offene Aufgaben",
+		"NächstRaid", "admnav", "1 offene Einladungen",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard fehlt %q", want)
+		}
+	}
+	// /admin/security rendert Token-Sektion
+	w2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest("GET", "/admin/security", nil)
+	req2.Header.Set("Cookie", rec.Header().Get("Set-Cookie"))
+	srv.adminOnly(srv.adminSecurity)(w2, req2)
+	if w2.Code != http.StatusOK ||
+		!strings.Contains(w2.Body.String(), "token_min") {
+		t.Fatalf("security: %d", w2.Code)
+	}
+	// /admin/settings + /admin/themes rendern
+	for _, tc := range []struct {
+		path string
+		h    http.HandlerFunc
+		want string
+	}{{"settings", srv.adminSettings, "k_web.theme"},
+		{"themes", srv.adminThemes, "ui.ad.themes"}} {
+		w3 := httptest.NewRecorder()
+		req3 := httptest.NewRequest("GET", "/admin/"+tc.path, nil)
+		req3.Header.Set("Cookie", rec.Header().Get("Set-Cookie"))
+		srv.adminOnly(tc.h)(w3, req3)
+		if w3.Code != http.StatusOK {
+			t.Errorf("%s: status %d", tc.path, w3.Code)
+		}
+	}
+}
+
 // /community: Admin-Gate + Approve/Memberkey-Posts laufen ueber
 // die Onboard-Fassade; nicht-admin → 403.
 func TestCommunity(t *testing.T) {

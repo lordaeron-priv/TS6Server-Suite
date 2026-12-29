@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Tr "ui.ad.nav.sec"}} — {{.Tr "ui.brand"}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+{{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
+<script src="/static/localtime.js" defer></script>
+</head>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.ad.nav.sec"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
+<main class="admwrap">
+{{template "admnav" .}}
+<div class="admbody">
+{{if .Saved}}<p class="saved">✔ {{.Tr "ui.ad.saved"}}</p>{{end}}
+{{if .Flash}}<div class="panel"><b>{{.Tr "ui.ad.newtoken"}}</b><p class="mono">{{.Flash}}</p>
+<p class="hint">{{.Tr "ui.ad.tokenwarn"}}</p></div>{{end}}
+{{if .Lic}}{{if .Lic.Expired}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.expired"}}</p></div>
+{{else if .Lic.ExpirySoon}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.soon" .Lic.DaysLeft}}</p></div>{{end}}
+{{if .Lic.Outdated}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.outdban" .Lic.LatestTag .Lic.ServerVer}}</p></div>{{end}}{{end}}
+
+<h2>{{.Tr "ui.ad.sec"}}</h2>
+<div class="panel">
+  <table class="kv"><tr><td>{{.Tr "ui.ad.token"}}</td>
+    <td class="mono">{{.Tr "ui.ad.tokmask"}}</td></tr></table>
+  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center">
+    <label style="margin:0">{{.Tr "ui.ad.tokenmin"}}
+      <input type="number" min="5" name="k_bot.token_min" style="width:90px"
+        value="{{index .Set "bot.token_min"}}" placeholder="{{.Yaml.Value "bot.token_min"}}"></label>
+    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
+  <form method="post" action="/admin/token"
+    onsubmit="return confirm('{{.Tr "ui.ad.regenconfirm"}}')">
+    <button class="btn dim">{{.Tr "ui.ad.regen"}}</button></form>
+</div>
+
+<h2>{{.Tr "ui.ad.lic"}}</h2>
+<div class="panel">
+  {{if .Lic}}<table class="kv">
+    <tr><td>{{.Tr "ui.ad.lic.ver"}}</td><td class="mono">{{.Lic.ServerVer}} (build {{.Lic.ServerBuild}})</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.latest"}}</td><td class="mono">{{if .Lic.LatestTag}}<a href="{{.Lic.ReleaseURL}}">{{.Lic.LatestTag}}</a>{{if .Lic.Outdated}} ⚠ {{.Tr "ui.ad.lic.outd"}}{{end}}{{else}}—{{end}}</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.exp"}}</td><td class="mono">{{if .Lic.Expiry.IsZero}}{{.Tr "ui.ad.lic.unk"}}{{else}}{{.Lic.ExpiryStr}} ({{.Lic.Source}}, {{.Tr "ui.ad.lic.left" .Lic.DaysLeft}}){{end}}</td></tr>
+    <tr><td>{{.Tr "ui.ad.lic.chk"}}</td><td class="mono">{{.Lic.CheckedAt.Format "02.01.2006 15:04"}}{{if .Lic.FetchErr}} ⚠ {{.Lic.FetchErr}}{{end}}</td></tr>
+  </table>{{else}}<p class="hint">{{.Tr "ui.ad.lic.na"}}</p>{{end}}
+  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label style="margin:0">{{.Tr "ui.ad.lic.warnl"}}
+      <input type="number" min="0" max="365" name="k_license.warn_days" style="width:90px"
+        value="{{index .Set "license.warn_days"}}" placeholder="{{.Yaml.Value "license.warn_days"}}"></label>
+    <label style="margin:0">{{.Tr "ui.ad.lic.expl"}}
+      <input name="k_license.expiry" style="width:130px"
+        value="{{index .Set "license.expiry"}}" placeholder="{{.Yaml.Value "license.expiry"}}"></label>
+    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
+  <p class="hint">{{.Tr "ui.ad.lic.hint"}}</p>
+</div>
+
+<h2>{{.Tr "ui.ad.iface"}}</h2>
+<div class="panel">
+  <table class="kv">
+    <tr><td>Host</td><td class="mono">{{.Cfg.Query.Host}}:{{.Cfg.Query.Port}} (sid {{.Cfg.Query.Sid}})</td></tr>
+    <tr><td>User</td><td class="mono">{{.Cfg.Query.User}}</td></tr>
+    <tr><td>Password</td><td class="mono">••••••••</td></tr>
+    <tr><td>Listen</td><td class="mono">{{.Cfg.Web.Listen}}</td></tr>
+    <tr><td>Bot-Name</td><td class="mono">{{.Cfg.Bot.Name}}</td></tr>
+  </table>
+  <p class="hint">{{.Tr "ui.ad.ro"}}</p>
+</div>
+</div>
+</main>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
+</body>
+</html>

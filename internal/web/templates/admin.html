@@ -10,128 +10,42 @@
 </head>
 <body class="{{.Theme}}">
 <header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.ad.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details></nav></header>
-<main>
-{{if .Saved}}<p class="saved">✔ {{.Tr "ui.ad.saved"}}</p>{{end}}
-{{if .Flash}}<div class="panel"><b>{{.Tr "ui.ad.newtoken"}}</b><p class="mono">{{.Flash}}</p>
-<p class="hint">{{.Tr "ui.ad.tokenwarn"}}</p></div>{{end}}
-{{if .Lic}}{{if .Lic.Expired}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.expired"}}</p></div>
-{{else if .Lic.ExpirySoon}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.soon" .Lic.DaysLeft}}</p></div>{{end}}
-{{if .Lic.Outdated}}<div class="panel"><p class="err">⚠ {{.Tr "ui.ad.lic.outdban" .Lic.LatestTag .Lic.ServerVer}}</p></div>{{end}}{{end}}
+<main class="admwrap">
+{{template "admnav" .}}
+<div class="admbody">
+<div class="dash">
+  <div class="panel tile">
+    <h2>{{.Tr "ui.ad.dash.conn"}}</h2>
+    {{if .Connected}}<p class="ok">● {{.Tr "ui.ad.dash.connok"}}</p>
+      <p class="hint">{{.Tr "ui.ad.dash.connsince" (.Since.Format "02.01. 15:04")}}</p>
+    {{else}}<p class="err">● {{.Tr "ui.ad.dash.connerr"}}</p>{{end}}
+  </div>
 
-<form method="post" action="/admin" class="editform">
+  <div class="panel tile">
+    <h2>{{.Tr "ui.ad.dash.lic"}}</h2>
+    {{if .Lic}}
+      {{if .Lic.Expired}}<p class="err">⚠ {{.Tr "ui.ad.lic.expired"}}</p>
+      {{else if .Lic.ExpirySoon}}<p class="err">⚠ {{.Tr "ui.ad.lic.soon" .Lic.DaysLeft}}</p>
+      {{else}}<p class="ok">● {{.Tr "ui.ad.dash.licok"}}</p>{{end}}
+      <p class="hint">{{if .Lic.Expiry.IsZero}}{{.Tr "ui.ad.lic.unk"}}{{else}}{{.Lic.ExpiryStr}} · {{.Tr "ui.ad.dash.licleft" .Lic.DaysLeft}}{{end}}</p>
+      <p class="hint mono">{{.Lic.ServerVer}}{{if .Lic.Outdated}} → <a href="{{.Lic.ReleaseURL}}">{{.Lic.LatestTag}}</a>{{end}}</p>
+    {{else}}<p class="hint">{{.Tr "ui.ad.lic.na"}}</p>{{end}}
+  </div>
 
-<h2>{{.Tr "ui.ad.look"}}</h2>
-<div class="panel">
-  <label>{{.Tr "ui.ad.theme"}} <select name="k_web.theme">
-    <option value="">{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.theme"}})</option>
-    {{range .Themes}}<option value="{{.}}"
-      {{if eq (index $.Set "web.theme") .}}selected{{end}}>{{.}}</option>{{end}}
-  </select></label>
-  <label>{{.Tr "ui.ad.banner"}} <input name="k_web.banner"
-    value="{{index .Set "web.banner"}}" placeholder="{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.banner"}})"></label>
-  <label>{{.Tr "ui.ad.logo"}} <input name="k_web.logo"
-    value="{{index .Set "web.logo"}}" placeholder="{{.Tr "ui.ad.def"}} ({{.Yaml.Value "web.logo"}})"></label>
-  <label>{{.Tr "ui.ad.css"}} <input name="k_web.theme_css"
-    value="{{index .Set "web.theme_css"}}" placeholder="{{.Yaml.Value "web.theme_css"}}"></label>
-  <label>{{.Tr "ui.ad.puburl"}} <input name="k_web.public_url"
-    value="{{index .Set "web.public_url"}}" placeholder="{{.Yaml.Value "web.public_url"}}"></label>
+  <div class="panel tile">
+    <h2>{{.Tr "ui.ad.dash.mod"}}</h2>
+    <table class="kv">{{range .Mods}}<tr><td>{{.Name}}</td>
+      <td>{{if .On}}<span class="ok">●</span>{{else}}<span class="dim">○ {{$.Tr "ui.ad.dash.off"}}</span>{{end}}</td>
+      <td class="hint">{{.Detail}}</td></tr>{{end}}</table>
+  </div>
+
+  <div class="panel tile">
+    <h2>{{.Tr "ui.ad.dash.tasks"}}</h2>
+    {{if .HasOnboard}}<p>{{if .Vouches}}<a href="/community">{{.Tr "ui.ad.dash.vouches" .Vouches}}</a>{{else}}{{.Tr "ui.co.none"}}{{end}}</p>{{end}}
+    <p>{{.Tr "ui.ad.dash.next"}}: {{if .Next}}<a href="/e/{{.Next.ID}}">{{.Next.Title}}</a>
+      <time class="dim" data-ts="{{.Next.StartTS}}">{{.Next.StartTS}}</time>{{else}}<span class="dim">{{.Tr "ui.ad.dash.nonext"}}</span>{{end}}</p>
+  </div>
 </div>
-
-<h2>{{.Tr "ui.ad.lang"}}</h2>
-<div class="panel">
-  <label>{{.Tr "ui.ad.langd"}} <select name="k_bot.lang">
-    <option value="">{{.Tr "ui.ad.def"}} ({{.Yaml.Value "bot.lang"}})</option>
-    <option value="de" {{if eq (index .Set "bot.lang") "de"}}selected{{end}}>Deutsch</option>
-    <option value="en" {{if eq (index .Set "bot.lang") "en"}}selected{{end}}>English</option>
-  </select></label>
-</div>
-
-<h2>{{.Tr "ui.ad.cal"}}</h2>
-<div class="panel">
-  <label>{{.Tr "ui.ad.chn"}} <input name="k_calendar.channel_name"
-    value="{{index .Set "calendar.channel_name"}}" placeholder="{{.Yaml.Value "calendar.channel_name"}}"></label>
-  <label>{{.Tr "ui.ad.chd"}} <input name="k_calendar.channel_desc"
-    value="{{index .Set "calendar.channel_desc"}}" placeholder="{{.Yaml.Value "calendar.channel_desc"}}"></label>
-  <label>{{.Tr "ui.ad.remind"}} <input type="number" min="1" name="k_remind.default_min"
-    value="{{index .Set "remind.default_min"}}" placeholder="{{.Yaml.Value "remind.default_min"}}"></label>
-  <label>{{.Tr "ui.ad.admins"}} <input name="k_calendar.admins"
-    value="{{index .Set "calendar.admins"}}" placeholder="{{.Yaml.Value "calendar.admins"}}"></label>
-  <label>{{.Tr "ui.ad.planners"}} <input name="k_calendar.planners"
-    value="{{index .Set "calendar.planners"}}" placeholder="{{.Yaml.Value "calendar.planners"}}"></label>
-  <p class="hint">{{.Tr "ui.ad.listhint"}}</p>
-</div>
-
-<button class="btn">{{.Tr "ui.f.save"}}</button>
-</form>
-
-<h2>{{.Tr "ui.ad.themes"}}</h2>
-<div class="panel">
-  {{if .TErr}}<p class="err">⚠ {{.Tr .TErr}}</p>{{end}}
-  {{if .DiskThemes}}<table class="kv">
-    {{range .DiskThemes}}<tr><td class="mono">{{.}}</td>
-      <td><form method="post" action="/admin/themes/{{.}}/delete" style="display:inline"
-        onsubmit="return confirm('{{$.Tr "ui.ad.themedelq"}}')"><button class="btn mini">{{$.Tr "ui.f.remove"}}</button></form></td></tr>{{end}}
-  </table>{{else}}<p class="hint">{{.Tr "ui.ad.nothemes"}}</p>{{end}}
-  <form method="post" action="/admin/themes" enctype="multipart/form-data">
-    <input type="file" name="zip" accept=".zip" required>
-    <button class="btn">{{.Tr "ui.ad.themeup"}}</button>
-  </form>
-  <p class="hint">{{.Tr "ui.ad.themeshint"}}</p>
-</div>
-
-<h2>{{.Tr "ui.ad.iface"}}</h2>
-<div class="panel">
-  <table class="kv">
-    <tr><td>Host</td><td class="mono">{{.Cfg.Query.Host}}:{{.Cfg.Query.Port}} (sid {{.Cfg.Query.Sid}})</td></tr>
-    <tr><td>User</td><td class="mono">{{.Cfg.Query.User}}</td></tr>
-    <tr><td>Password</td><td class="mono">••••••••</td></tr>
-    <tr><td>Listen</td><td class="mono">{{.Cfg.Web.Listen}}</td></tr>
-    <tr><td>Bot-Name</td><td class="mono">{{.Cfg.Bot.Name}}</td></tr>
-  </table>
-  <p class="hint">{{.Tr "ui.ad.ro"}}</p>
-</div>
-
-<h2>{{.Tr "ui.ad.lic"}}</h2>
-<div class="panel">
-  {{if .Lic}}<table class="kv">
-    <tr><td>{{.Tr "ui.ad.lic.ver"}}</td><td class="mono">{{.Lic.ServerVer}} (build {{.Lic.ServerBuild}})</td></tr>
-    <tr><td>{{.Tr "ui.ad.lic.latest"}}</td><td class="mono">{{if .Lic.LatestTag}}<a href="{{.Lic.ReleaseURL}}">{{.Lic.LatestTag}}</a>{{if .Lic.Outdated}} ⚠ {{.Tr "ui.ad.lic.outd"}}{{end}}{{else}}—{{end}}</td></tr>
-    <tr><td>{{.Tr "ui.ad.lic.exp"}}</td><td class="mono">{{if .Lic.Expiry.IsZero}}{{.Tr "ui.ad.lic.unk"}}{{else}}{{.Lic.ExpiryStr}} ({{.Lic.Source}}, {{.Tr "ui.ad.lic.left" .Lic.DaysLeft}}){{end}}</td></tr>
-    <tr><td>{{.Tr "ui.ad.lic.chk"}}</td><td class="mono">{{.Lic.CheckedAt.Format "02.01.2006 15:04"}}{{if .Lic.FetchErr}} ⚠ {{.Lic.FetchErr}}{{end}}</td></tr>
-  </table>{{else}}<p class="hint">{{.Tr "ui.ad.lic.na"}}</p>{{end}}
-  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <label style="margin:0">{{.Tr "ui.ad.lic.warnl"}}
-      <input type="number" min="0" max="365" name="k_license.warn_days" style="width:90px"
-        value="{{index .Set "license.warn_days"}}" placeholder="{{.Yaml.Value "license.warn_days"}}"></label>
-    <label style="margin:0">{{.Tr "ui.ad.lic.expl"}}
-      <input name="k_license.expiry" style="width:130px"
-        value="{{index .Set "license.expiry"}}" placeholder="{{.Yaml.Value "license.expiry"}}"></label>
-    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
-  <p class="hint">{{.Tr "ui.ad.lic.hint"}}</p>
-</div>
-
-<h2>{{.Tr "ui.ad.sec"}}</h2>
-<div class="panel">
-  <table class="kv"><tr><td>{{.Tr "ui.ad.token"}}</td>
-    <td class="mono">{{.Tr "ui.ad.tokmask"}}</td></tr></table>
-  <form method="post" action="/admin" style="display:inline-flex;gap:8px;align-items:center">
-    <label style="margin:0">{{.Tr "ui.ad.tokenmin"}}
-      <input type="number" min="5" name="k_bot.token_min" style="width:90px"
-        value="{{index .Set "bot.token_min"}}" placeholder="{{.Yaml.Value "bot.token_min"}}"></label>
-    <button class="btn mini">{{.Tr "ui.f.save"}}</button></form>
-  <form method="post" action="/admin/token"
-    onsubmit="return confirm('{{.Tr "ui.ad.regenconfirm"}}')">
-    <button class="btn dim">{{.Tr "ui.ad.regen"}}</button></form>
-</div>
-
-<h2>{{.Tr "ui.ad.tools"}}</h2>
-<div class="panel tools">
-  <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
-  <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>
-  <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
-  <a class="btn dim" href="/new">{{.Tr "ui.new"}}</a>
-  {{if .HasAudit}}<a class="btn dim" href="/audit">{{.Tr "ui.au.h"}}</a>{{end}}
-  {{if .HasOnboard}}<a class="btn dim" href="/community">{{.Tr "ui.co.h"}}</a>{{end}}
 </div>
 </main>
 <footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>

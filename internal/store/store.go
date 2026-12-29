@@ -810,6 +810,19 @@ func (s *Store) FeedMark(feed, guid string) error {
 	return err
 }
 
+// FeedPrune entfernt Dedupe-Eintraege aelter als <age> —
+// Deckel gegen unendliches Tabellenwachstum (alte guids koennen
+// danach theoretisch erneut posten; nach 90+ Tagen praktisch
+// irrelevant).
+func (s *Store) FeedPrune(age time.Duration) (int64, error) {
+	r, err := s.db.Exec(`DELETE FROM feed_items WHERE posted<?`,
+		time.Now().Add(-age).Unix())
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 // ---------- scan ----------
 
 type scanner interface {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,11 @@ type Session struct {
 	cur      atomic.Pointer[query.Client]
 	selfClid atomic.Value // string — eigener clid
 	calCid   atomic.Value // string — Kalender-Channel-cid
+	// posMu serialisiert Channel-Position (clientmove) + Channel-
+	// Posts — PostToChannel haelt das Lock ueber move→send→move
+	// zurueck, damit keine fremde SendChannel dazwischen rutscht
+	// (sonst landet sie im Feed-Channel).
+	posMu sync.Mutex
 
 	// NotifyFunc wird an jede (neu verbundene) Session gehaengt.
 	NotifyFunc func(name string, props map[string]string)
@@ -163,15 +169,29 @@ func (s *Session) SetCalCid(cid string) { s.calCid.Store(cid) }
 // SendChannel sendet Text in einen Channel (targetmode=2).
 // ACHTUNG (TS6, help sendtextmessage): bei targetmode=2|3 wird
 // `target` ignoriert — die Nachricht geht IMMER in den Channel,
-// in dem der Query-Client gerade sitzt. Fuer Fremd-Channel vorher
-// ClientMove noetig.
+// in dem der Query-Client gerade sitzt. Fuer Fremd-Channel
+// PostToChannel nutzen (atomarer Move).
 func (s *Session) SendChannel(cid, msg string) query.Result {
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	return s.sendChannel(cid, msg)
+}
+
+// sendChannel ohne Lock (intern — Caller haelt posMu).
+func (s *Session) sendChannel(cid, msg string) query.Result {
 	return s.Exec((&query.Command{Name: "sendtextmessage"}).
 		P("targetmode", "2").P("target", cid).P("msg", msg))
 }
 
 // ClientMove zieht den Query-Client in einen anderen Channel.
 func (s *Session) ClientMove(cid string) query.Result {
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	return s.clientMove(cid)
+}
+
+// clientMove ohne Lock (intern — Caller haelt posMu).
+func (s *Session) clientMove(cid string) query.Result {
 	me := s.SelfClid()
 	if me == "" {
 		return query.Result{Code: -11,
@@ -179,6 +199,42 @@ func (s *Session) ClientMove(cid string) query.Result {
 	}
 	return s.Exec((&query.Command{Name: "clientmove"}).
 		P("clid", me).P("cid", cid))
+}
+
+// PostToChannel postet Zeilen in den Channel <cid> — Anzahl der
+// gesendeten Zeilen zurueck. Da TS6 `target` bei targetmode=2
+// ignoriert, wird der Query-Client atomar (posMu) hin- und
+// zurueckgemoved: move→send→move-home. Alle anderen Channel-
+// Sends warten in der Zeit (kurzes Blockieren statt Fehlrouting).
+func (s *Session) PostToChannel(cid string, lines []string) int {
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	home := s.CalCid()
+	moved := false
+	if cid != "" && cid != home {
+		if r := s.clientMove(cid); !r.OK {
+			s.log.Warn("post: move zu channel fehlgeschlagen",
+				"cid", cid, "err", r.Message)
+			return 0
+		}
+		moved = true
+	}
+	sent := 0
+	for _, l := range lines {
+		if r := s.sendChannel(cid, l); !r.OK {
+			s.log.Warn("post: send fehlgeschlagen",
+				"cid", cid, "err", r.Message)
+			break
+		}
+		sent++
+	}
+	if moved && home != "" {
+		if r := s.clientMove(home); !r.OK {
+			s.log.Warn("post: rueck-move fehlgeschlagen",
+				"home", home, "err", r.Message)
+		}
+	}
+	return sent
 }
 
 // ChannelCid loest einen Channel-Namen auf die cid auf

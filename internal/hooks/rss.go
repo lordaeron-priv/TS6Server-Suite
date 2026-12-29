@@ -6,6 +6,7 @@ package hooks
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -24,11 +25,12 @@ type rssItem struct {
 
 // pollLoop = ein RSS-Feed: erst seeden, dann periodisch neue
 // Items posten (aeltestes zuerst — Channel-Chronologie).
+// WICHTIG: seeded-Flag — schlaegt der ERSTE Fetch fehl, darf der
+// naechste erfolgreiche das Backlog NICHT posten (sonst Fehler-
+// Start → Spam) — erster Erfolg seedet stattdessen.
 func (s *Service) pollLoop(ctx context.Context, f *feed) {
-	items, err := fetchFeed(f.URL)
-	if err != nil {
-		s.log.Warn("rss-fetch", "feed", f.Name, "err", err)
-	} else {
+	seeded := false
+	seed := func(items []rssItem) {
 		for _, it := range items {
 			if guid := dedupeKey(it); guid != "" {
 				s.st.FeedMark(f.Name, guid)
@@ -36,6 +38,12 @@ func (s *Service) pollLoop(ctx context.Context, f *feed) {
 		}
 		s.log.Info("rss-feed geseedet", "feed", f.Name,
 			"items", len(items))
+	}
+	if items, err := fetchFeed(f.URL); err != nil {
+		s.log.Warn("rss-fetch", "feed", f.Name, "err", err)
+	} else {
+		seed(items)
+		seeded = true
 	}
 	tick := time.NewTicker(time.Duration(f.IntervalMin) * time.Minute)
 	defer tick.Stop()
@@ -48,6 +56,11 @@ func (s *Service) pollLoop(ctx context.Context, f *feed) {
 		items, err := fetchFeed(f.URL)
 		if err != nil {
 			s.log.Warn("rss-fetch", "feed", f.Name, "err", err)
+			continue
+		}
+		if !seeded {
+			seed(items)
+			seeded = true
 			continue
 		}
 		// Feeds liefern neueste zuerst → fuer die Ausgabe umdrehen,
@@ -73,15 +86,17 @@ func (s *Service) pollLoop(ctx context.Context, f *feed) {
 			s.post(f, []string{i18n.T(s.lang(), "hook.rss.skip",
 				f.Name, skip)})
 		}
-		// Erst posten, dann markieren — sonst frisst die Dedupe
-		// Items, deren SendChannel fehlschlug (Retry naechster Poll).
+		// Ein PostToChannel-Aufruf fuer ALLE Items — ein Move-Fenster
+		// statt zwei Moves pro Item. post() gibt gesendete Zeilen
+		// zurueck → nur die markieren (Rest = Retry naechster Poll).
+		var lines []string
 		for _, it := range fresh {
-			if !s.post(f, []string{i18n.T(s.lang(), "hook.rss",
+			lines = append(lines, i18n.T(s.lang(), "hook.rss",
 				f.Name, cut(bbSafe(it.Title), 140),
-				it.Link, "link")}) {
-				break // Channel down → Rest naechster Poll
-			}
-			if guid := dedupeKey(it); guid != "" {
+				urlSafe(it.Link), "link"))
+		}
+		for i, n := 0, s.post(f, lines); i < n; i++ {
+			if guid := dedupeKey(fresh[i]); guid != "" {
 				s.st.FeedMark(f.Name, guid)
 			}
 		}
@@ -112,6 +127,9 @@ func fetchFeed(url string) ([]rssItem, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("http %d", resp.StatusCode)
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, err

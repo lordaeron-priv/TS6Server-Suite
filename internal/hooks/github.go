@@ -107,7 +107,7 @@ func (s *Service) handleGitHub(w http.ResponseWriter,
 		w.WriteHeader(http.StatusOK) // unbekanntes/ping: ack, kein Post
 		return
 	}
-	if !s.post(f, lines) {
+	if s.post(f, lines) < len(lines) {
 		// 502 → GitHub liefert erneut; Dedupe greift dann korrekt.
 		http.Error(w, "channel post failed", http.StatusBadGateway)
 		return
@@ -124,6 +124,9 @@ func (s *Service) formatGitHub(event string, p *ghPayload) []string {
 	repo := bbSafe(p.Repository.FullName)
 	switch event {
 	case "push":
+		if len(p.Commits) == 0 {
+			return nil // z.B. Branch-Loeschung — nichts postenswertes
+		}
 		branch := strings.TrimPrefix(p.Ref, "refs/heads/")
 		msgs := []string{}
 		for _, c := range p.Commits {
@@ -142,7 +145,7 @@ func (s *Service) formatGitHub(event string, p *ghPayload) []string {
 			bbSafe(branch), bbSafe(p.Pusher.Name), sum)
 		if p.Compare != "" {
 			line += " " + i18n.T(l, "hook.link",
-				p.Compare, i18n.T(l, "hook.compare"))
+				urlSafe(p.Compare), i18n.T(l, "hook.compare"))
 		}
 		return []string{line}
 	case "pull_request":
@@ -158,7 +161,7 @@ func (s *Service) formatGitHub(event string, p *ghPayload) []string {
 			i18n.T(l, "hook.act."+act), bbSafe(p.PullRequest.Title),
 			bbSafe(p.Sender.Login))
 		line += " " + i18n.T(l, "hook.link",
-			p.PullRequest.HTMLURL, "PR")
+			urlSafe(p.PullRequest.HTMLURL), "PR")
 		return []string{line}
 	case "release":
 		if p.Action != "published" && p.Action != "created" {
@@ -172,7 +175,8 @@ func (s *Service) formatGitHub(event string, p *ghPayload) []string {
 		}
 		line := i18n.T(l, "hook.rel", repo, bbSafe(name),
 			bbSafe(p.Sender.Login))
-		line += " " + i18n.T(l, "hook.link", p.Release.HTMLURL, "release")
+		line += " " + i18n.T(l, "hook.link",
+			urlSafe(p.Release.HTMLURL), "release")
 		return []string{line}
 	case "issues":
 		if p.Action != "opened" && p.Action != "closed" &&
@@ -182,7 +186,8 @@ func (s *Service) formatGitHub(event string, p *ghPayload) []string {
 		line := i18n.T(l, "hook.issue", repo, p.Issue.Number,
 			i18n.T(l, "hook.act."+p.Action), bbSafe(p.Issue.Title),
 			bbSafe(p.Sender.Login))
-		line += " " + i18n.T(l, "hook.link", p.Issue.HTMLURL, "issue")
+		line += " " + i18n.T(l, "hook.link",
+			urlSafe(p.Issue.HTMLURL), "issue")
 		return []string{line}
 	}
 	return nil

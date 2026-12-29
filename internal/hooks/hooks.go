@@ -9,18 +9,19 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
-	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
 // QueryAPI = die vom Modul genutzte Session-Fassade.
 type QueryAPI interface {
-	SendChannel(cid, msg string) query.Result
+	// PostToChannel postet Zeilen in cid (atomarer clientmove) —
+	// Rueckgabe = Anzahl gesendeter Zeilen.
+	PostToChannel(cid string, lines []string) int
 	ChannelCid(name string) string
 	CalCid() string
-	ClientMove(cid string) query.Result
 }
 
 type feed struct {
@@ -30,13 +31,12 @@ type feed struct {
 
 // Service verwaltet die konfigurierten Feeds.
 type Service struct {
-	cfg    *config.Runtime
-	st     *store.Store
-	q      QueryAPI
-	log    *slog.Logger
-	mu     sync.Mutex // schuetzt feed.cid
-	postMu sync.Mutex // serialisiert ALLE Channel-Posts (Move-Atomik)
-	feeds  map[string]*feed
+	cfg   *config.Runtime
+	st    *store.Store
+	q     QueryAPI
+	log   *slog.Logger
+	mu    sync.Mutex // schuetzt feed.cid
+	feeds map[string]*feed
 }
 
 func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
@@ -44,7 +44,15 @@ func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
 	s := &Service{cfg: cfg, st: st, q: q, log: log,
 		feeds: map[string]*feed{}}
 	for _, fc := range cfg.Snapshot().Webhooks.Feeds {
+		if fc.Type == "github" && fc.Secret == "" {
+			log.Warn("webhooks: github-feed ohne secret — " +
+				"endpoint ungeschuetzt", "feed", fc.Name)
+		}
 		s.feeds[fc.Name] = &feed{FeedConf: fc}
+	}
+	// Dedupe-Tabelle deckeln: Eintraege >90 Tage purgen.
+	if n, err := st.FeedPrune(90 * 24 * time.Hour); err == nil && n > 0 {
+		log.Info("feed_items gepurged", "rows", n)
 	}
 	return s
 }
@@ -68,50 +76,25 @@ func (s *Service) channelCid(f *feed) string {
 }
 
 // post sendet fertig formatierte Zeilen in den Feed-Channel —
-// true = alles raus. TS6 ignoriert `target` bei targetmode=2:
-// Posts gehen in den Channel, in dem der Query-Client SITZT.
-// Fremd-Channel → clientmove hin, posten, clientmove zurueck
-// (serialisiert ueber postMu — parallele Feeds duerfen die
-// Position nicht racen).
-func (s *Service) post(f *feed, lines []string) bool {
+// Rueckgabe = gesendete Zeilen. TS6 ignoriert `target` bei
+// targetmode=2 → die Session moved atomar (move→send→home,
+// posMu blockiert andere Channel-Sends).
+func (s *Service) post(f *feed, lines []string) int {
 	cid := s.channelCid(f)
 	if cid == "" {
 		s.log.Warn("feed-post: channel nicht auffindbar",
 			"feed", f.Name, "channel", f.Channel)
-		return false
+		return 0
 	}
-	home := s.q.CalCid()
-	s.postMu.Lock()
-	defer s.postMu.Unlock()
-	moved := false
-	if home != cid {
-		if r := s.q.ClientMove(cid); !r.OK {
-			s.log.Warn("feed-post: move zu channel fehlgeschlagen",
-				"feed", f.Name, "cid", cid, "err", r.Message)
-			return false
-		}
-		moved = true
+	sent := s.q.PostToChannel(cid, lines)
+	if sent < len(lines) {
+		// cid-Cache verwerfen (Channel koennte umbenannt worden
+		// sein) — naechster Post loest neu auf.
+		s.mu.Lock()
+		f.cid = ""
+		s.mu.Unlock()
 	}
-	ok := true
-	for _, l := range lines {
-		if r := s.q.SendChannel(cid, l); !r.OK {
-			s.mu.Lock()
-			f.cid = ""
-			s.mu.Unlock()
-			s.log.Warn("feed-post fehlgeschlagen",
-				"feed", f.Name, "err", r.Message)
-			ok = false
-			break
-		}
-	}
-	// zurueck in den Heimat-Channel (Kalender-Notify + Bedienung)
-	if moved && home != "" {
-		if r := s.q.ClientMove(home); !r.OK {
-			s.log.Warn("feed-post: rueck-move fehlgeschlagen",
-				"home", home, "err", r.Message)
-		}
-	}
-	return ok
+	return sent
 }
 
 // Handle = HTTP-Endpoint POST /hooks/{name} (Push-Feeds, z.B.
@@ -166,3 +149,11 @@ func cut(s string, n int) string {
 	}
 	return s
 }
+
+// urlSafe haertet URLs fuer [url=...]: [ ] und Steuerzeichen werden
+// percent-encodiert — sonst koennte ein Feed/Payload BBCode in den
+// Channel-Chat injizieren (IPv6-Literale bleiben funktional).
+var urlEscaper = strings.NewReplacer(
+	"[", "%5B", "]", "%5D", " ", "%20", "\n", "", "\r", "", "\t", "")
+
+func urlSafe(u string) string { return urlEscaper.Replace(u) }

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
-	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
@@ -19,18 +18,31 @@ type fakeQ struct {
 	sent  []string
 	moves []string
 	cids  map[string]string
+	fail  bool // simuliert Send-Fehler
 }
 
-func (f *fakeQ) SendChannel(cid, msg string) query.Result {
-	f.sent = append(f.sent, cid+"|"+msg)
-	return query.Result{OK: true, Code: 0}
+// PostToChannel emuliert die Session: Fremd-cid → move hin/zurueck,
+// Zeilen-Ausfall stoppt den Rest.
+func (f *fakeQ) PostToChannel(cid string, lines []string) int {
+	foreign := cid != "" && cid != f.CalCid()
+	if foreign {
+		f.moves = append(f.moves, cid)
+	}
+	sent := 0
+	for _, l := range lines {
+		if f.fail {
+			break
+		}
+		f.sent = append(f.sent, cid+"|"+l)
+		sent++
+	}
+	if foreign {
+		f.moves = append(f.moves, f.CalCid())
+	}
+	return sent
 }
 func (f *fakeQ) ChannelCid(name string) string { return f.cids[name] }
 func (f *fakeQ) CalCid() string                { return "42" }
-func (f *fakeQ) ClientMove(cid string) query.Result {
-	f.moves = append(f.moves, cid)
-	return query.Result{OK: true, Code: 0}
-}
 
 func svc(t *testing.T, feeds []config.FeedConf) (*Service, *fakeQ) {
 	t.Helper()
@@ -109,6 +121,15 @@ func TestPostResolvesChannel(t *testing.T) {
 	// Fremd-Channel = move hin (7) + zurueck (42); Heimat = kein Move
 	if len(q.moves) != 2 || q.moves[0] != "7" || q.moves[1] != "42" {
 		t.Fatalf("moves=%v", q.moves)
+	}
+	// Teilfehler → nur gesendete Zeilen gemeldet + cid-Cache invalidiert
+	q.fail = true
+	if n := s.post(s.feeds["dev"], []string{"a", "b"}); n != 0 {
+		t.Fatalf("post bei Fehler = %d", n)
+	}
+	q.fail = false
+	if s.feeds["dev"].cid != "" {
+		t.Fatal("cid-Cache sollte nach Fehler invalidiert sein")
 	}
 }
 

@@ -385,8 +385,99 @@ func (s *Service) cmdVouches(o config.OnboardConf, l string,
 	}
 }
 
+// ---------- /community-Admin-Fassade (Web) ----------
+//
+// PendingVouch = eine offene Einladung mit aufgeloestem Nick.
+type PendingVouch struct {
+	GuestCldbid string
+	Nick        string // Online-Nick oder "cldbid <n>"
+	Clid        string // "" = offline (PM-Wege entfallen)
+	Votes       int
+}
+
+// onlineInfo mappt cldbid → clid+nick der gerade online Clients.
+func (s *Service) onlineInfo() map[string][2]string {
+	out := map[string][2]string{}
+	if r := s.q.Exec((&query.Command{Name: "clientlist"}).F("-uid")); r.OK {
+		for _, row := range r.Rows {
+			if row["client_type"] == "1" ||
+				row["client_database_id"] == "" {
+				continue
+			}
+			out[row["client_database_id"]] = [2]string{
+				row["clid"], row["client_nickname"]}
+		}
+	}
+	return out
+}
+
+// PendingVouches = offene Einladungen fuer die Admin-Seite,
+// sortiert + mit Nick (Online-Lookup, offline → cldbid-Fallback).
+func (s *Service) PendingVouches() []PendingVouch {
+	o := s.cfg.Snapshot().Onboard
+	exp := time.Duration(o.VouchExpiryDays) * 24 * time.Hour
+	pending := s.st.VouchPending(exp)
+	online := s.onlineInfo()
+	out := make([]PendingVouch, 0, len(pending))
+	for g, n := range pending {
+		pv := PendingVouch{GuestCldbid: g, Votes: n,
+			Nick: "cldbid " + g}
+		if info, ok := online[g]; ok {
+			pv.Clid, pv.Nick = info[0], info[1]
+		}
+		out = append(out, pv)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Nick < out[j].Nick })
+	return out
+}
+
+// Approve = Admin-Grant per cldbid — funktioniert auch offline
+// (servergroupaddclient braucht keinen online Client).
+func (s *Service) Approve(guestCldbid, actorCldbid,
+	actorNick string) error {
+	o := s.cfg.Snapshot().Onboard
+	if o.MemberGroup == 0 {
+		return fmt.Errorf("member_group nicht konfiguriert")
+	}
+	clid, nick := "", "cldbid "+guestCldbid
+	if info, ok := s.onlineInfo()[guestCldbid]; ok {
+		clid, nick = info[0], info[1]
+	}
+	if !s.grantMember(clid, guestCldbid, nick, "approve",
+		actorCldbid, actorNick) {
+		return fmt.Errorf("grant fehlgeschlagen")
+	}
+	return nil
+}
+
+// MemberKey = Privilege-Key fuer einen Gast: online → PM an ihn,
+// offline → Key geht an den Caller zurueck (manuelle Weitergabe).
+func (s *Service) MemberKey(guestCldbid, actorCldbid,
+	actorNick string) (key string, pmSent bool, err error) {
+	o := s.cfg.Snapshot().Onboard
+	if o.MemberGroup == 0 {
+		return "", false, fmt.Errorf("member_group nicht konfiguriert")
+	}
+	key, err = s.q.PrivilegeKeyAdd(strconv.Itoa(o.MemberGroup),
+		"onboard-key")
+	if err != nil {
+		return "", false, err
+	}
+	nick := "cldbid " + guestCldbid
+	if info, ok := s.onlineInfo()[guestCldbid]; ok {
+		s.q.SendPM(info[0], i18n.T(s.lang(), "ob.memberkey_pm", key))
+		nick, pmSent = info[1], true
+	}
+	s.log.Info("onboard: memberkey (web)", "to", nick,
+		"by", actorCldbid)
+	s.auditLog(audit.MemberKey, actorCldbid, actorNick, guestCldbid,
+		nick, "")
+	return key, pmSent, nil
+}
+
 // grantMember: servergroupaddclient + PM + Lobby + Vouch-
 // Aufraeumen. via = Audit-Detail; actor* = Ausloeser (Audit).
+// clid="" (offline) → keine PM, Rest laeuft normal.
 func (s *Service) grantMember(clid, cldbid, nick, via,
 	actorCldbid, actorNick string) bool {
 	o := s.cfg.Snapshot().Onboard
@@ -402,7 +493,9 @@ func (s *Service) grantMember(clid, cldbid, nick, via,
 	s.log.Info("onboard: member vergeben",
 		"cldbid", cldbid, "nick", nick, "sgid", sgid)
 	s.auditLog(audit.Grant, actorCldbid, actorNick, cldbid, nick, via)
-	s.q.SendPM(clid, i18n.T(s.lang(), "ob.member_pm"))
+	if clid != "" {
+		s.q.SendPM(clid, i18n.T(s.lang(), "ob.member_pm"))
+	}
 	s.st.VouchClear(cldbid)
 	if o.LobbyChannel != "" {
 		if cid := s.lobbyCid(); cid != "" {

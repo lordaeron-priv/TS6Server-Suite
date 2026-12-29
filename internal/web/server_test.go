@@ -1,16 +1,21 @@
 package web
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/onboard"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
@@ -24,6 +29,35 @@ func (testBot) RedeemTokenFor(string, string) (string, string,
 	return "", "", nil, false
 }
 func (testBot) PMUser(string, string) {}
+func (testBot) AnnounceEvent(*store.Event) {}
+
+// tokBot loest genau den Token "good" ein (Action-Link-Tests).
+type tokBot struct{ testBot }
+
+func (tokBot) RedeemToken(t string) (string, string, []string, bool) {
+	if t == "good" {
+		return "9", "Gandalf", []string{"7"}, true
+	}
+	return "", "", nil, false
+}
+
+// fakeGate = CommunityGate-Fassade (zeichnet approve/memberkey auf).
+type fakeGate struct {
+	approved, keyed string
+}
+
+func (f *fakeGate) PendingVouches() []onboard.PendingVouch {
+	return []onboard.PendingVouch{{GuestCldbid: "5", Nick: "Gast",
+		Clid: "3", Votes: 2}}
+}
+func (f *fakeGate) Approve(g, ac, an string) error {
+	f.approved = g
+	return nil
+}
+func (f *fakeGate) MemberKey(g, ac, an string) (string, bool, error) {
+	f.keyed = g
+	return "KEY123", false, nil
+}
 
 func newTestServer(t *testing.T) (*Server, *config.Runtime, *store.Store) {
 	t.Helper()
@@ -125,4 +159,134 @@ func TestAdminSaveConcurrentWithReaders(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// One-Click-Flow: /auth?t=&e=&a= loest Token ein, legt die Session
+// an UND setzt den RSVP in einem Request (Reminder-Link).
+func TestAuthActionLink(t *testing.T) {
+	srv, _, st := newTestServer(t)
+	srv.bot = tokBot{}
+	eid, err := st.CreateEvent(&store.Event{Title: "Raid",
+		State: "open", StartTS: time.Now().Add(time.Hour).Unix()})
+	if err != nil {
+		t.Fatalf("CreateEvent: %v", err)
+	}
+	req := httptest.NewRequest("GET",
+		fmt.Sprintf("/auth?t=good&e=%d&a=yes", eid), nil)
+	rec := httptest.NewRecorder()
+	srv.auth(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc !=
+		"/e/"+strconv.FormatInt(eid, 10) {
+		t.Fatalf("redirect = %q", loc)
+	}
+	rv, err := st.GetRSVP(eid, "9")
+	if err != nil || rv.State != "yes" || rv.Name != "Gandalf" {
+		t.Fatalf("rsvp = %+v err=%v", rv, err)
+	}
+	if rec.Header().Get("Set-Cookie") == "" {
+		t.Error("kein Session-Cookie gesetzt")
+	}
+	// ungueltige Action → nur Login+Redirect, kein RSVP
+	req2 := httptest.NewRequest("GET",
+		fmt.Sprintf("/auth?t=good&e=%d&a=bogus", eid), nil)
+	rec2 := httptest.NewRecorder()
+	srv.auth(rec2, req2)
+	if rv2, _ := st.GetRSVP(eid, "9"); rv2.State != "yes" {
+		t.Fatalf("bogus action mutierte rsvp: %+v", rv2)
+	}
+}
+
+// ?a= auf der Detailseite: eingeloggter User wird per Klick-Link
+// direkt angemeldet, dann Redirect zur bereinigten Detail-URL.
+func TestDetailActionParam(t *testing.T) {
+	srv, _, st := newTestServer(t)
+	eid, _ := st.CreateEvent(&store.Event{Title: "Raid",
+		State: "open", StartTS: time.Now().Add(time.Hour).Unix()})
+	rec := httptest.NewRecorder()
+	srv.newSession(rec, session{cldbid: "9", nick: "G"})
+	cookie := rec.Header().Get("Set-Cookie")
+
+	req := httptest.NewRequest("GET",
+		fmt.Sprintf("/e/%d?a=maybe", eid), nil)
+	req.SetPathValue("id", strconv.FormatInt(eid, 10))
+	req.Header.Set("Cookie", cookie)
+	rec2 := httptest.NewRecorder()
+	srv.detail(rec2, req)
+	if rec2.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d", rec2.Code)
+	}
+	if rv, _ := st.GetRSVP(eid, "9"); rv == nil || rv.State != "maybe" {
+		t.Fatalf("rsvp = %+v", rv)
+	}
+	// nicht eingeloggt → kein RSVP, Redirect trotzdem
+	req2 := httptest.NewRequest("GET",
+		fmt.Sprintf("/e/%d?a=no", eid), nil)
+	req2.SetPathValue("id", strconv.FormatInt(eid, 10))
+	rec3 := httptest.NewRecorder()
+	srv.detail(rec3, req2)
+	if rec3.Code != http.StatusSeeOther {
+		t.Fatalf("anon status = %d", rec3.Code)
+	}
+	if rv, _ := st.GetRSVP(eid, ""); rv != nil {
+		t.Fatalf("anon rsvp angelegt: %+v", rv)
+	}
+}
+
+// /community: Admin-Gate + Approve/Memberkey-Posts laufen ueber
+// die Onboard-Fassade; nicht-admin → 403.
+func TestCommunity(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	gate := &fakeGate{}
+	srv.Community = gate
+
+	rec := httptest.NewRecorder()
+	srv.newSession(rec, session{admin: true, nick: "Admin"})
+	adminCookie := rec.Header().Get("Set-Cookie")
+
+	// Gate: ohne Session geblockt
+	h := srv.gateAdmin(srv.communityPage)
+	r0, w0 := httptest.NewRequest("GET", "/community", nil),
+		httptest.NewRecorder()
+	h(w0, r0)
+	if w0.Code == http.StatusOK {
+		t.Fatal("community ohne Session offen")
+	}
+
+	// Seite rendert offene Vouches
+	r1 := httptest.NewRequest("GET", "/community", nil)
+	r1.Header.Set("Cookie", adminCookie)
+	w1 := httptest.NewRecorder()
+	h(w1, r1)
+	if w1.Code != http.StatusOK ||
+		!strings.Contains(w1.Body.String(), "Gast") {
+		t.Fatalf("page: code=%d body=%q", w1.Code, w1.Body.String())
+	}
+
+	// approve-POST
+	form := url.Values{"cldbid": {"5"}}
+	r2 := httptest.NewRequest("POST", "/community/approve",
+		strings.NewReader(form.Encode()))
+	r2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r2.Header.Set("Cookie", adminCookie)
+	w2 := httptest.NewRecorder()
+	srv.gateAdmin(srv.communityApprove)(w2, r2)
+	if w2.Code != http.StatusSeeOther || gate.approved != "5" {
+		t.Fatalf("approve: code=%d approved=%q", w2.Code, gate.approved)
+	}
+
+	// memberkey-POST (offline-Gast → Key in Redirect-URL)
+	r3 := httptest.NewRequest("POST", "/community/memberkey",
+		strings.NewReader(form.Encode()))
+	r3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r3.Header.Set("Cookie", adminCookie)
+	w3 := httptest.NewRecorder()
+	srv.gateAdmin(srv.communityMemberkey)(w3, r3)
+	if w3.Code != http.StatusSeeOther || gate.keyed != "5" ||
+		!strings.Contains(w3.Header().Get("Location"), "key=KEY123") {
+		t.Fatalf("memberkey: code=%d keyed=%q loc=%q",
+			w3.Code, gate.keyed, w3.Header().Get("Location"))
+	}
 }

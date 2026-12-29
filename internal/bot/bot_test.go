@@ -134,6 +134,7 @@ func TestCmdPoll(t *testing.T) {
 // Query-Clients + eigener clid gefiltert.
 type fakeQ struct {
 	homeCid string
+	calCid  string
 	self    string
 	sent    []string
 }
@@ -148,8 +149,14 @@ func (f *fakeQ) SendChannel(cid, msg string) query.Result {
 	f.sent = append(f.sent, cid+"|"+msg)
 	return query.Result{OK: true}
 }
+func (f *fakeQ) PostToChannel(cid string, lines []string) int {
+	for _, l := range lines {
+		f.sent = append(f.sent, cid+"|"+l)
+	}
+	return len(lines)
+}
 func (f *fakeQ) SelfClid() string { return f.self }
-func (f *fakeQ) CalCid() string   { return "32" }
+func (f *fakeQ) CalCid() string   { return f.calCid }
 func (f *fakeQ) HomeCid() string  { return f.homeCid }
 func (f *fakeQ) ClientDBID(clid string) (string, string, []string, string) {
 	return "", "", nil, "0"
@@ -206,5 +213,67 @@ func TestRedeemTokenFor(t *testing.T) {
 	}
 	if _, found := b.tokens["abc"]; found {
 		t.Fatal("token nicht konsumiert")
+	}
+}
+
+// ActionLinks: drei Einmal-Links (yes/maybe/no) mit /auth-URL;
+// nil ohne public_url oder cldbid; Tokens sind einloesbar.
+func TestActionLinks(t *testing.T) {
+	b := tmpBot(t)
+	if got := b.ActionLinks("5", "N", nil, 42); got != nil {
+		t.Fatalf("ohne public_url: %v", got)
+	}
+	b.cfg.ApplySetting("web.public_url", "https://x.test/")
+	links := b.ActionLinks("5", "N", []string{"7"}, 42)
+	if len(links) != 3 {
+		t.Fatalf("links: %v", links)
+	}
+	for _, a := range []string{"yes", "maybe", "no"} {
+		want := "https://x.test/auth?e=42&a=" + a + "&t="
+		if !strings.HasPrefix(links[a], want) {
+			t.Errorf("%s: %q", a, links[a])
+		}
+	}
+	// gemintete Tokens einloesbar, mit sgs
+	tok := strings.TrimPrefix(links["yes"],
+		"https://x.test/auth?e=42&a=yes&t=")
+	c, n, sgs, ok := b.RedeemToken(tok)
+	if !ok || c != "5" || n != "N" || len(sgs) != 1 || sgs[0] != "7" {
+		t.Fatalf("redeem: %v %q %q %v", ok, c, n, sgs)
+	}
+	if got := b.ActionLinks("", "N", nil, 42); got != nil {
+		t.Fatalf("leere cldbid: %v", got)
+	}
+}
+
+// AnnounceEvent: BBCode-Karte im Home-Channel (Titel ge-escapt,
+// [url=]-Detail-Link nur mit public_url, CalCid-Fallback).
+func TestAnnounceEvent(t *testing.T) {
+	b := tmpBot(t)
+	q := &fakeQ{homeCid: "10"}
+	b.q = q
+	ev := &store.Event{ID: 7, Title: "Ony[x]ia", DurationMin: 60,
+		StartTS: time.Date(2030, 6, 15, 20, 0, 0, 0, time.Local).Unix()}
+	b.AnnounceEvent(ev)
+	if len(q.sent) != 1 || !strings.HasPrefix(q.sent[0], "10|") {
+		t.Fatalf("posts: %v", q.sent)
+	}
+	if !strings.Contains(q.sent[0], "[b]Ony(x)ia[/b]") {
+		t.Errorf("Titel-Escape: %q", q.sent[0])
+	}
+	if strings.Contains(q.sent[0], "[url=") {
+		t.Errorf("ohne public_url kein Link erwartet: %q", q.sent[0])
+	}
+
+	// public_url → Detail-Link; ohne Home → Kalender-Fallback
+	b.cfg.ApplySetting("web.public_url", "https://x.test/")
+	q.sent, q.homeCid, q.calCid = nil, "", "55"
+	b.AnnounceEvent(ev)
+	if len(q.sent) != 1 || !strings.HasPrefix(q.sent[0], "55|") {
+		t.Fatalf("fallback: %v", q.sent)
+	}
+	if !strings.Contains(q.sent[0],
+		"[url=https://x.test/e/7]#7[/url]") {
+		t.Errorf("Link fehlt: %q", q.sent[0])
 	}
 }

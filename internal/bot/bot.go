@@ -26,6 +26,9 @@ type QueryAPI interface {
 	Exec(c *query.Command) query.Result
 	SendPM(clid, msg string) query.Result
 	SendChannel(cid, msg string) query.Result
+	// PostToChannel postet Zeilen wirklich in Channel <cid>
+	// (atomarer Move; SendChannel ignoriert cid — targetmode=2).
+	PostToChannel(cid string, lines []string) int
 	SelfClid() string
 	CalCid() string
 	HomeCid() string // Ruhe-Channel = der Channel mit Chat-Sicht
@@ -101,6 +104,70 @@ func (b *Bot) OnEnterHome(props map[string]string) {
 	b.hintMu.Unlock()
 	b.q.SendChannel(b.q.HomeCid(), i18n.T(b.lang(), "bot.homehint",
 		b.cfg.Snapshot().Bot.Name))
+}
+
+// actionTokenTTL = Lebensdauer der Aktions-Links (Reminder-PMs) —
+// deutlich laenger als Login-Tokens, weil User spaeter klicken.
+const actionTokenTTL = 24 * time.Hour
+
+// ActionLinks mintet drei Einmal-Links (yes/maybe/no) fuer ein Event
+// — jeder fuehrt Login + RSVP in einem Klick aus (/auth?t=&e=&a=).
+// nil wenn keine web.public_url konfiguriert ist.
+func (b *Bot) ActionLinks(cldbid, nick string, sgs []string,
+	eventID int64) map[string]string {
+	pub := strings.TrimSuffix(b.cfg.Snapshot().Web.PublicURL, "/")
+	if pub == "" || cldbid == "" {
+		return nil
+	}
+	mint := func() string {
+		buf := make([]byte, 16)
+		rand.Read(buf)
+		return fmt.Sprintf("%x", buf)
+	}
+	lt := loginToken{cldbid: cldbid, nick: nick, sgs: sgs,
+		expires: time.Now().Add(actionTokenTTL)}
+	ty, tm, tn := mint(), mint(), mint()
+	b.tokMu.Lock()
+	b.tokens[ty], b.tokens[tm], b.tokens[tn] = lt, lt, lt
+	b.tokMu.Unlock()
+	base := fmt.Sprintf("%s/auth?e=%d", pub, eventID)
+	return map[string]string{
+		"yes":   base + "&a=yes&t=" + ty,
+		"maybe": base + "&a=maybe&t=" + tm,
+		"no":    base + "&a=no&t=" + tn,
+	}
+}
+
+var titleEsc = strings.NewReplacer("[", "(", "]", ")")
+
+// AnnounceEvent postet eine kompakte Event-Karte in den Home-
+// Channel (Bot-Sitz — SendChannel landet dort): Titel+Termin als
+// BBCode + klickbarer Detail-Link. Visueller Anker statt Befehl.
+func (b *Bot) AnnounceEvent(e *store.Event) {
+	if b.q == nil {
+		return // kein Session-Kontext (Tests, Pre-Connect)
+	}
+	cid := b.q.HomeCid()
+	if cid == "" {
+		cid = b.q.CalCid()
+	}
+	if cid == "" {
+		return
+	}
+	l := b.lang()
+	line := i18n.T(l, "ui.announce", titleEsc.Replace(e.Title),
+		time.Unix(e.StartTS, 0).Format("02.01. 15:04"), e.DurationMin)
+	if e.MaxAttendees > 0 {
+		line += fmt.Sprintf(" · Limit %d", e.MaxAttendees)
+	}
+	if pub := strings.TrimSuffix(
+		b.cfg.Snapshot().Web.PublicURL, "/"); pub != "" {
+		line += "  " + i18n.T(l, "ui.announce.link") +
+			" [url=" + pub + "/e/" +
+			strconv.FormatInt(e.ID, 10) + "]#" +
+			strconv.FormatInt(e.ID, 10) + "[/url]"
+	}
+	b.q.PostToChannel(cid, []string{line})
 }
 
 // RedeemToken loest einen Login-Token ein (Web /auth?t=).
@@ -523,6 +590,8 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 	if err != nil {
 		return "db error"
 	}
+	e.ID = id
+	go b.AnnounceEvent(e)
 	if b.OnChange != nil {
 		go b.OnChange()
 	}

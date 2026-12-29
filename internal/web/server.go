@@ -34,6 +34,7 @@ import (
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/licwatch"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/onboard"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/softres"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
@@ -50,6 +51,9 @@ type TokenRedeemer interface {
 	RedeemTokenFor(token, nick string) (cldbid, realNick string,
 		sgs []string, ok bool)
 	PMUser(cldbid, msg string)
+	// AnnounceEvent = Event-Karte im Home-Channel des Bots
+	// (BBCode + Detail-Link) — bei Event-Erstellung.
+	AnnounceEvent(e *store.Event)
 }
 
 type session struct {
@@ -90,9 +94,22 @@ type Server struct {
 	// watchdog shown on /admin (wired by main when licwatch runs).
 	LicStatus func() *licwatch.Status
 
+	// Community = optionale Onboard-Admin-Fassade fuer /community
+	// (nil wenn features.onboard aus — Route wird nicht gemountet).
+	Community CommunityGate
+
 	// Extra = zusaetzliche Routen von Suite-Modulen (vor Run()
 	// registrieren — z.B. Webhook-Endpoints von internal/hooks).
 	Extra []ExtraRoute
+}
+
+// CommunityGate = Fassade des onboard-Moduls fuer die /community-
+// Admin-Seite (pending Vouches + approve + memberkey).
+type CommunityGate interface {
+	PendingVouches() []onboard.PendingVouch
+	Approve(guestCldbid, actorCldbid, actorNick string) error
+	MemberKey(guestCldbid, actorCldbid, actorNick string) (key string,
+		pmSent bool, err error)
 }
 
 // ExtraRoute = Pattern + Handler eines Moduls im selben Mux.
@@ -270,6 +287,15 @@ func (s *Server) Run() error {
 	// Gate = admin_token ODER calendar.admins (sg:-Gruppen zaehlen).
 	if s.cfg.Snapshot().Features.Audit {
 		mux.HandleFunc("GET /audit", s.gateAdmin(s.auditPage))
+	}
+	// /community = Onboard-Moderation (features.onboard): offene
+	// Vouch-Einladungen + Approve/Memberkey als Klick-Aktionen.
+	if s.Community != nil {
+		mux.HandleFunc("GET /community", s.gateAdmin(s.communityPage))
+		mux.HandleFunc("POST /community/approve",
+			s.gateAdmin(s.communityApprove))
+		mux.HandleFunc("POST /community/memberkey",
+			s.gateAdmin(s.communityMemberkey))
 	}
 	mux.HandleFunc("GET /theme", s.setTheme)
 	mux.HandleFunc("GET /lang", s.setLang)
@@ -510,14 +536,26 @@ func (s *Server) gateAdmin(next http.HandlerFunc) http.HandlerFunc {
 // ---------- Auth ----------
 
 // auth = Einmal-Token-Login aus !kalender (/auth?t=...).
+// Optional &e=<id>&a=yes|maybe|no = One-Click-Aktion direkt aus
+// einem Bot-Link (Reminder-PM): einl loggen + RSVP in einem Klick.
 func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
-	t := r.URL.Query().Get("t")
-	cldbid, nick, sgs, ok := s.bot.RedeemToken(t)
+	q := r.URL.Query()
+	cldbid, nick, sgs, ok := s.bot.RedeemToken(q.Get("t"))
 	if !ok {
 		s.err(w, r, "err.token", http.StatusForbidden)
 		return
 	}
-	s.newSession(w, session{cldbid: cldbid, nick: nick, sgs: sgs})
+	se := session{cldbid: cldbid, nick: nick, sgs: sgs}
+	s.newSession(w, se)
+	if eid, _ := strconv.ParseInt(q.Get("e"), 10, 64); eid > 0 {
+		a := q.Get("a")
+		if e, err := s.st.GetEvent(eid); err == nil && e.State == "open" &&
+			(a == "yes" || a == "maybe" || a == "no") {
+			s.doRsvp(se, e, a, "", "", "")
+		}
+		http.Redirect(w, r, "/e/"+q.Get("e"), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -595,10 +633,24 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	if !cal.ValidClass(class) {
 		class = ""
 	}
+	if err := s.doRsvp(se, e, state, role, class,
+		strings.TrimSpace(r.FormValue("note"))); err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
+}
+
+// doRsvp = gemeinsamer RSVP-Kern (POST /e/{id}/rsvp + One-Click
+// Aktions-Links via /auth bzw. /e/{id}?a=). nil bei Erfolg.
+func (s *Server) doRsvp(se session, e *store.Event, state, role,
+	class, note string) error {
+	if s.st.IsBanned(se.cldbid, e.ID) {
+		return fmt.Errorf("banned")
+	}
 	rv := &store.RSVP{
-		EventID: id, Cldbid: se.cldbid, Name: se.nick, State: state,
-		Role: role, Class: class,
-		Note:      strings.TrimSpace(r.FormValue("note")),
+		EventID: e.ID, Cldbid: se.cldbid, Name: se.nick, State: state,
+		Role: role, Class: class, Note: note,
 		UpdatedTS: time.Now().Unix(),
 	}
 	if state == "yes" {
@@ -607,17 +659,16 @@ func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 		rv.Status = "confirmed"
 	}
 	// Deny ist sticky (nur Planner via moderate hebt auf).
-	if prev, _ := s.st.GetRSVP(id, se.cldbid); prev != nil &&
+	if prev, _ := s.st.GetRSVP(e.ID, se.cldbid); prev != nil &&
 		prev.Status == "denied" {
 		rv.Status = "denied"
 	}
 	if err := s.st.SetRSVP(rv); err != nil {
-		s.err(w, r, "err.db", http.StatusInternalServerError)
-		return
+		return err
 	}
 	s.notifyPromoted(s.st.PromoteStandby(e), e)
 	s.changed()
-	http.Redirect(w, r, "/e/"+r.PathValue("id"), http.StatusSeeOther)
+	return nil
 }
 
 // notifyPromoted informiert nachgerueckte Standby-User per PM
@@ -665,6 +716,7 @@ type vm struct {
 	CanPlan   bool
 	IsAdmin   bool // admin_token-Session (Admin-Center-Zugang)
 	HasAudit  bool // features.audit → /audit-Link im Admin-Center
+	HasOnboard bool // /community-Link (Onboard-Fassade verdrahtet)
 	CanEdit   bool
 	Nick      string
 	PublicURL string
@@ -709,7 +761,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	lang := s.langOf(r)
 	return vm{LoggedIn: ok, Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
-		HasAudit: cfg.Features.Audit,
+		HasAudit: cfg.Features.Audit, HasOnboard: s.Community != nil,
 		PublicURL: cfg.Web.PublicURL,
 		ThemeCSS:  cfg.Web.ThemeCSS,
 		ThemeCSS2: config.ThemeCSSURL(theme),
@@ -913,6 +965,18 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 	e, err := s.st.GetEvent(id)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	// One-Click-Aktion aus einem Channel/PM-Link (?a=yes|maybe|no):
+	// eingeloggter User → RSVP direkt setzen, dann bereinigt zur
+	// Detailseite weiterleiten.
+	if a := r.URL.Query().Get("a"); a == "yes" || a == "maybe" ||
+		a == "no" {
+		if se.cldbid != "" && e.State == "open" {
+			s.doRsvp(se, e, a, "", "", "")
+		}
+		http.Redirect(w, r, "/e/"+r.PathValue("id"),
+			http.StatusSeeOther)
 		return
 	}
 	m := struct {
@@ -1431,6 +1495,53 @@ func (s *Server) auditExport(w http.ResponseWriter, r *http.Request,
 	cw.Flush()
 }
 
+// ---------- Community (features.onboard) ----------
+
+// communityPage = Onboard-Moderation: offene Vouch-Einladungen mit
+// Approve-/Memberkey-Buttons (bisher nur PM-Kommandos).
+func (s *Server) communityPage(w http.ResponseWriter, r *http.Request) {
+	m := struct {
+		vm
+		Vouches []onboard.PendingVouch
+		Key     string // frisch erzeugter Memberkey (nur Offline-Gaeste)
+		KeyFor  string
+	}{vm: s.baseVM(r), Vouches: s.Community.PendingVouches(),
+		Key: r.URL.Query().Get("key"),
+		KeyFor: r.URL.Query().Get("keyfor")}
+	s.render(w, "community.html", m)
+}
+
+// communityApprove = direkter Member-Grant (auch offline moeglich).
+func (s *Server) communityApprove(w http.ResponseWriter, r *http.Request) {
+	se, _ := s.getSession(r)
+	guest := strings.TrimSpace(r.FormValue("cldbid"))
+	if guest == "" ||
+		s.Community.Approve(guest, se.cldbid, se.nick) != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/community", http.StatusSeeOther)
+}
+
+// communityMemberkey = Privilege-Key fuer den Gast: online → PM an
+// ihn; offline → Key auf der Seite fuer manuelle Weitergabe zeigen.
+func (s *Server) communityMemberkey(w http.ResponseWriter,
+	r *http.Request) {
+	se, _ := s.getSession(r)
+	guest := strings.TrimSpace(r.FormValue("cldbid"))
+	key, pmSent, err := s.Community.MemberKey(guest, se.cldbid, se.nick)
+	if guest == "" || err != nil {
+		s.err(w, r, "err.db", http.StatusInternalServerError)
+		return
+	}
+	if pmSent {
+		http.Redirect(w, r, "/community", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/community?key="+url.QueryEscape(key)+
+		"&keyfor="+url.QueryEscape(guest), http.StatusSeeOther)
+}
+
 func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {
 	cldbid := strings.TrimSpace(r.FormValue("cldbid"))
 	if cldbid == "" {
@@ -1520,6 +1631,8 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		s.attachSoftres(r.Context(), targets, srInstID, srLink,
 			srFaction, r.FormValue("softres_limit"))
 	}
+	e.ID = id
+	go s.bot.AnnounceEvent(e) // Karte im Home-Channel
 	s.changed()
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

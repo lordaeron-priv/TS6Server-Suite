@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Tr "ui.co.h"}} — {{.Tr "ui.brand"}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+{{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
+<script src="/static/localtime.js" defer></script>
+</head>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.co.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details>{{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}</nav></header>
+<main>
+{{if .Key}}<div class="panel">
+  <h2>{{.Tr "ui.co.key"}}</h2>
+  <p>{{.Tr "ui.co.keyhint" .KeyFor}}</p>
+  <p><code class="key">{{.Key}}</code></p>
+</div>{{end}}
+
+<h2>{{.Tr "ui.co.pending"}}</h2>
+{{if .Vouches}}
+<table><thead><tr><th>{{.Tr "ui.co.guest"}}</th><th>{{.Tr "ui.co.votes"}}</th><th>{{.Tr "ui.co.online"}}</th><th></th></tr></thead>
+<tbody>{{range .Vouches}}
+<tr><td>{{.Nick}} <span class="dim">({{.GuestCldbid}})</span></td>
+  <td>{{.Votes}}</td>
+  <td>{{if .Clid}}✅{{else}}—{{end}}</td>
+  <td class="actions"><form method="post" action="/community/approve">
+    <input type="hidden" name="cldbid" value="{{.GuestCldbid}}">
+    <button class="btn mini ok">{{.Tr "ui.co.approve"}}</button></form>
+    <form method="post" action="/community/memberkey">
+    <input type="hidden" name="cldbid" value="{{.GuestCldbid}}">
+    <button class="btn mini dim">{{.Tr "ui.co.memberkey"}}</button></form></td></tr>
+{{end}}</tbody></table>
+{{else}}<p class="empty">{{.Tr "ui.co.none"}}</p>{{end}}
+</main>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
+</body>
+</html>

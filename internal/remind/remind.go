@@ -5,6 +5,7 @@ package remind
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
@@ -26,14 +27,22 @@ type Execer interface {
 	IsOpen() bool
 }
 
+// LinkMinter = Bot-Fassade fuer personalisierte One-Click-Links
+// (yes/maybe/no → /auth?t=&e=&a=). nil = keine Links anhaengen.
+type LinkMinter interface {
+	ActionLinks(cldbid, nick string, sgs []string,
+		eventID int64) map[string]string
+}
+
 // Reminder tickt zyklisch und stoesst die faelligen Aktionen an.
 type Reminder struct {
-	cfg  *config.Runtime
-	st   *store.Store
-	q    Execer
-	sync *syncui.Sync
-	log  *slog.Logger
-	stop chan struct{}
+	cfg   *config.Runtime
+	st    *store.Store
+	q     Execer
+	sync  *syncui.Sync
+	log   *slog.Logger
+	stop  chan struct{}
+	Links LinkMinter // optional — Aktions-Links in Reminder-PMs
 }
 
 func New(cfg *config.Runtime, st *store.Store, q Execer,
@@ -126,18 +135,18 @@ func (r *Reminder) pokeAttendees(e *store.Event) {
 		return
 	}
 	text := i18n.T(r.lang(), "poke", e.ID, e.Title)
-	online := r.onlineClids()
+	online := r.onlineUsers()
 	sent := false
 	for _, rv := range rsvps {
 		if rv.State != "yes" || rv.Status != "confirmed" {
 			continue
 		}
-		clid, ok := online[rv.Cldbid]
+		u, ok := online[rv.Cldbid]
 		if !ok {
 			continue
 		}
 		res := r.q.Exec((&query.Command{Name: "clientpoke"}).
-			P("clid", clid).P("msg", text))
+			P("clid", u.clid).P("msg", text))
 		sent = sent || res.OK
 	}
 	if sent {
@@ -184,7 +193,7 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 	}
 	text := i18n.T(r.lang(), "reminder", e.ID, e.Title, e.RemindMin,
 		time.Unix(e.StartTS, 0).Format("15:04"))
-	online := r.onlineClids()
+	online := r.onlineUsers()
 	sent := false
 	for _, rv := range rsvps {
 		// Abgelehnte/wartende Anmeldungen nicht erinnern
@@ -192,11 +201,21 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 			rv.Status == "pending" {
 			continue
 		}
-		if clid, ok := online[rv.Cldbid]; ok {
+		msg := text
+		if u, ok := online[rv.Cldbid]; ok {
+			// Online: sgs aus dem clientlist-Block → die erzeugte
+			// Web-Session behaelt Planner-/Admin-Rechte.
+			if r.Links != nil {
+				if l3 := r.Links.ActionLinks(rv.Cldbid, rv.Name,
+					splitCSV(u.sgs), e.ID); l3 != nil {
+					msg += "\n" + i18n.T(r.lang(), "reminder.links",
+						l3["yes"], l3["maybe"], l3["no"])
+				}
+			}
 			res := r.q.Exec((&query.Command{Name: "sendtextmessage"}).
 				P("targetmode", "1").
-				P("target", clid).
-				P("msg", text))
+				P("target", u.clid).
+				P("msg", msg))
 			sent = sent || res.OK
 		} else {
 			// Offline: messagesend braucht die UNIQUE-ID (cluid),
@@ -205,15 +224,60 @@ func (r *Reminder) sendReminders(e *store.Event) bool {
 			if uid == "" {
 				continue
 			}
+			if r.Links != nil {
+				// sgs unbekannt (offline) → Member-Session; Rechte-
+				// Nutzer loggen sich ueber !kalender neu ein.
+				if l3 := r.Links.ActionLinks(rv.Cldbid, rv.Name,
+					nil, e.ID); l3 != nil {
+					msg += "\n" + i18n.T(r.lang(), "reminder.links",
+						l3["yes"], l3["maybe"], l3["no"])
+				}
+			}
 			res := r.q.Exec((&query.Command{Name: "messagesend"}).
 				P("cluid", uid).
 				P("subject", fmt.Sprintf("%s: %s",
 					i18n.T(r.lang(), "ui.brand"), e.Title)).
-				P("message", text))
+				P("message", msg))
 			sent = sent || res.OK
 		}
 	}
 	return sent
+}
+
+// onlineUser = clid + servergroups eines online Clients.
+type onlineUser struct {
+	clid string
+	sgs  string // csv
+}
+
+// onlineUsers mappt cldbid → clid+sgs der online Clients
+// (-uid fuer cldbid, -groups fuer die Rechte der Aktions-Session).
+func (r *Reminder) onlineUsers() map[string]onlineUser {
+	r2 := r.q.Exec((&query.Command{Name: "clientlist"}).
+		F("-uid").F("-groups"))
+	out := map[string]onlineUser{}
+	if !r2.OK {
+		return out
+	}
+	for _, row := range r2.Rows {
+		if row["client_type"] == "1" {
+			continue // Query-Clients ueberspringen
+		}
+		out[row["client_database_id"]] = onlineUser{
+			clid: row["clid"], sgs: row["client_servergroups"]}
+	}
+	return out
+}
+
+func splitCSV(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var out []string
+	for p := range strings.SplitSeq(s, ",") {
+		out = append(out, p)
+	}
+	return out
 }
 
 // cluidOf loest cldbid → client_unique_identifier via clientdbinfo.
@@ -224,20 +288,4 @@ func (r *Reminder) cluidOf(cldbid string) string {
 		return ""
 	}
 	return res.Rows[0]["client_unique_identifier"]
-}
-
-// onlineClids mappt cldbid → clid der online Clients.
-func (r *Reminder) onlineClids() map[string]string {
-	r2 := r.q.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
-	out := map[string]string{}
-	if !r2.OK {
-		return out
-	}
-	for _, row := range r2.Rows {
-		if row["client_type"] == "1" {
-			continue // Query-Clients ueberspringen
-		}
-		out[row["client_database_id"]] = row["clid"]
-	}
-	return out
 }

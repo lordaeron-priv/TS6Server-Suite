@@ -137,6 +137,9 @@ func main() {
 		os.Exit(1)
 	}
 	webSrv.OnChange = trigger
+	if ob != nil {
+		webSrv.Community = ob // /community-Admin-Seite
+	}
 
 	// Webhooks-Modul: GitHub-Push-Endpoints (+ RSS-Poller) →
 	// Channel-Posts. GitHub-Feeds brauchen den Web-Listener.
@@ -173,6 +176,7 @@ func main() {
 		}()
 	}
 	rem := remind.New(rc, st, sess, sy, log)
+	rem.Links = b // personalisierte One-Click-Links in Reminder-PMs
 	go rem.Run()
 
 	// License/upstream watchdog: warns before the beta license expires

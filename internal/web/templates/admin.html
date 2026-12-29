@@ -131,6 +131,7 @@
   <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
   <a class="btn dim" href="/new">{{.Tr "ui.new"}}</a>
   {{if .HasAudit}}<a class="btn dim" href="/audit">{{.Tr "ui.au.h"}}</a>{{end}}
+  {{if .HasOnboard}}<a class="btn dim" href="/community">{{.Tr "ui.co.h"}}</a>{{end}}
 </div>
 </main>
 <footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>

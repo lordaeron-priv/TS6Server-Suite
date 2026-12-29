@@ -16,9 +16,9 @@
       <span class="nick">{{.Nick}}</span>
       {{if .CanPlan}}
         <a class="btn" href="/new">{{.Tr "ui.new"}}</a>
+        {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{else}}
         <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
-        <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>
-        {{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}
+        <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>{{end}}
       {{end}}
       <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
       <a class="btn dim" href="/polls">{{.Tr "ui.polls.h"}}</a>

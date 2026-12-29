@@ -29,6 +29,9 @@ features:
 # Webhook feeds (features.webhooks must be true). Push feeds get a
 # public endpoint POST /hooks/<name> on the web listener — the host
 # must be reachable for the sender (port forward / reverse proxy)!
+# Note: plain HTTP — HMAC protects integrity, but commit metadata
+# travels unencrypted; put a TLS reverse proxy in front if that
+# matters for your repo.
 webhooks:
   feeds: []
   # - name: "dev"                  # → POST /hooks/dev

@@ -682,8 +682,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) rsvp(w http.ResponseWriter, r *http.Request) {
 	se, ok := s.getSession(r)
-	if !ok || se.cldbid == "" {
+	if !ok {
 		s.err(w, r, "err.login", http.StatusForbidden)
+		return
+	}
+	if se.cldbid == "" {
+		s.err(w, r, "err.noidentity", http.StatusForbidden)
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -800,6 +804,7 @@ func (s *Server) moderate(w http.ResponseWriter, r *http.Request) {
 
 type vm struct {
 	LoggedIn   bool
+	HasID      bool // Session mit TS-Identitaet (cldbid != "")
 	Nav        string // aktive Admin-Sektion (admnav-Highlight)
 	CanPlan    bool
 	IsAdmin    bool // admin_token-Session (Admin-Center-Zugang)
@@ -848,7 +853,7 @@ func (s *Server) baseVM(r *http.Request) vm {
 	}
 	banner, logo := cfg.ThemeLook(theme)
 	lang := s.langOf(r)
-	return vm{LoggedIn: ok, Nick: se.nick,
+	return vm{LoggedIn: ok, HasID: ok && se.cldbid != "", Nick: se.nick,
 		CanPlan: ok && s.canPlan(se), IsAdmin: ok && se.admin,
 		HasAudit: cfg.Features.Audit, HasOnboard: s.Community != nil,
 		HasAutoMod: s.AutoMod != nil,
@@ -1188,8 +1193,12 @@ func (s *Server) pollCreate(w http.ResponseWriter, r *http.Request) {
 // pollVote = Checkbox-Abstimmung (eingeloggte User, offene Umfrage).
 func (s *Server) pollVote(w http.ResponseWriter, r *http.Request) {
 	se, ok := s.getSession(r)
-	if !ok || se.cldbid == "" {
+	if !ok {
 		s.err(w, r, "err.login", http.StatusForbidden)
+		return
+	}
+	if se.cldbid == "" {
+		s.err(w, r, "err.noidentity", http.StatusForbidden)
 		return
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)

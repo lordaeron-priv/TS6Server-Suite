@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lordaeron-priv/ts6-calbot/internal/config"
-	"github.com/lordaeron-priv/ts6-calbot/internal/store"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
 func tmpBot(t *testing.T) *Bot {

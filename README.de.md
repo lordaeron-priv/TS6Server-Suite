@@ -1,3 +1,10 @@
+# TS6Server-Suite (private Inkubation)
+
+> **Privater Fork von ts6-calbot** — Community-Suite für TS6-Server in
+> Inkubation. Der Kalender bleibt Feature-Modul #1; Community-Module
+> (Webhooks→Channel, Onboarding, Audit, AutoMod) kommen oben drauf.
+> Doku/Branding beschreibt noch raidcal, bis die Suite-Module stehen.
+
 # ts6-calbot (RaidCal)
 
 Raid-/Event-Kalender-Bot für **TeamSpeak 6** — eigenständiger Go-Service

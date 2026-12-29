@@ -1,4 +1,4 @@
-module github.com/lordaeron-priv/ts6-calbot
+module github.com/lordaeron-priv/TS6Server-Suite
 
 go 1.25
 

@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/lordaeron-priv/ts6-calbot/internal/config"
-	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
-	"github.com/lordaeron-priv/ts6-calbot/internal/query"
-	"github.com/lordaeron-priv/ts6-calbot/internal/store"
-	"github.com/lordaeron-priv/ts6-calbot/internal/syncui"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/syncui"
 )
 
 // tempChannelLead = wieviele Sekunden vor Start der Raum entsteht.

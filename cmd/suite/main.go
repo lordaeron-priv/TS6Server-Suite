@@ -1,4 +1,4 @@
-// raidcal — Raid-/Event-Kalender-Bot fuer TeamSpeak 6.
+// suite — TS6 Server Community Suite (Kalender + Community-Module).
 //
 // Eigenstaendiger Service auf reiner ServerQuery-Basis (SSH).
 // Kein Server-/Client-Plugin, keine Client-Modifikation.
@@ -12,18 +12,18 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/lordaeron-priv/ts6-calbot/internal/bot"
-	"github.com/lordaeron-priv/ts6-calbot/internal/config"
-	"github.com/lordaeron-priv/ts6-calbot/internal/licwatch"
-	"github.com/lordaeron-priv/ts6-calbot/internal/remind"
-	"github.com/lordaeron-priv/ts6-calbot/internal/session"
-	"github.com/lordaeron-priv/ts6-calbot/internal/store"
-	"github.com/lordaeron-priv/ts6-calbot/internal/syncui"
-	"github.com/lordaeron-priv/ts6-calbot/internal/web"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/licwatch"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/remind"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/session"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/syncui"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/web"
 )
 
 func main() {
-	cfgPath := flag.String("config", "config.yaml", "Pfad zur config.yaml")
+	cfgPath := flag.String("config", "suite.yaml", "Pfad zur suite.yaml")
 	dbg := flag.Bool("debug", false, "Debug-Logging (inkl. Query-Rohzeilen)")
 	flag.Parse()
 
@@ -88,7 +88,7 @@ func main() {
 	webSrv.LicStatus = lw.Status
 	go lw.Run(ctx, sess)
 
-	log.Info("raidcal laeuft", "db", cfg.DBPath)
+	log.Info("suite laeuft", "db", cfg.DBPath)
 	<-ctx.Done()
 	log.Info("shutdown")
 	rem.Stop()

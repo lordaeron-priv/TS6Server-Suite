@@ -21,8 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lordaeron-priv/ts6-calbot/internal/config"
-	"github.com/lordaeron-priv/ts6-calbot/internal/query"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 )
 
 // ReleasesURL — GitHub API endpoint for the latest upstream release

@@ -1,5 +1,5 @@
-# raidcal — configuration
-# Copy to config.yaml and adjust. config.yaml is gitignored
+# TS6Server-Suite — configuration
+# Copy to suite.yaml and adjust. suite.yaml is gitignored
 # (contains secrets!).
 
 query:
@@ -14,8 +14,17 @@ query:
   throttle_ms: 120               # min. delay between commands (anti-flood)
 
 bot:
-  name: "RaidKalender"           # visible name of the query client
+  name: "TS6Suite"               # visible name of the query client
   lang: "de"                     # de|en — catalogs are extensible
+
+# Feature modules — calendar runs by default (fork base);
+# community modules are opt-in.
+features:
+  calendar: true                 # raid/event calendar (web UI + channel)
+  webhooks: false                # GitHub/RSS feeds → channel posts
+  onboard: false                 # welcome PM + rules + member group
+  audit: false                   # server event log + web page
+  automod: false                 # raid/flood protection (global)
 
 calendar:
   channel_name: "📅 Kalender"    # display channel ("" = off)
@@ -58,7 +67,7 @@ license:
   # beta extends the license. Currently: 2027-02-01 (per beta15 notes).
   expiry: "2027-02-01"
 
-db_path: "raidcal.db"            # SQLite file
+db_path: "suite.db"              # SQLite file
 
 # Runtime data relative to the working directory (not configurable):
 #   data/themes/<name>/  installed themes (theme.css + bg.* + logo.*)

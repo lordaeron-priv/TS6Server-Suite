@@ -85,6 +85,19 @@ type Config struct {
 	} `yaml:"license"`
 
 	DBPath string `yaml:"db_path"` // SQLite-Datei
+
+	Features FeatureSet `yaml:"features"`
+}
+
+// FeatureSet = Schaltbarkeit der Suite-Module. Kalender ist das
+// Tragfundament (Fork-Basis) und laeuft ohne Sektion weiter;
+// Community-Module sind opt-in.
+type FeatureSet struct {
+	Calendar bool `yaml:"calendar"` // Default an (leere Sektion = an)
+	Webhooks bool `yaml:"webhooks"` // GitHub/RSS → Channel-Posts
+	Onboard  bool `yaml:"onboard"`  // Welcome-Flow + Auto-Gruppe
+	Audit    bool `yaml:"audit"`    // Event-Log + Web-Seite
+	AutoMod  bool `yaml:"automod"`  // Raid-/Flood-Schutz (global)
 }
 
 // DataDir = Wurzel fuer Laufzeit-Daten relativ zum Arbeitsverzeichnis:
@@ -382,7 +395,7 @@ func Load(path string) (*Config, error) {
 		c.Query.ThrottleMs = 120 // konservativ vs. Anti-Flood
 	}
 	if c.Bot.Name == "" {
-		c.Bot.Name = "RaidKalender"
+		c.Bot.Name = "TS6Suite"
 	}
 	if c.Bot.Lang == "" {
 		c.Bot.Lang = "de"
@@ -403,7 +416,12 @@ func Load(path string) (*Config, error) {
 		c.License.Expiry = "2027-02-01" // per beta15 release notes
 	}
 	if c.DBPath == "" {
-		c.DBPath = "raidcal.db"
+		c.DBPath = "suite.db"
+	}
+	// Kalender ist Fork-Basis: laeuft auch ohne features:-Sektion.
+	// Alles andere ist opt-in (explizit true im yaml).
+	if c.Features == (FeatureSet{}) {
+		c.Features.Calendar = true
 	}
 	if c.Web.ThemeCSS == "" {
 		c.Web.ThemeCSS = "/static/style.css"

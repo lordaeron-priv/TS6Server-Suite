@@ -1,4 +1,5 @@
 config.yaml
+suite.yaml
 *.db
 *.db-journal
 *.db-wal
@@ -8,6 +9,7 @@ dist/
 build/
 *.log
 raidcal.exe~
+suite.exe~
 data/
 AGENTS.md
 MEGAPLAN.md

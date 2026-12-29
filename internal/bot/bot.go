@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lordaeron-priv/ts6-calbot/internal/cal"
-	"github.com/lordaeron-priv/ts6-calbot/internal/config"
-	"github.com/lordaeron-priv/ts6-calbot/internal/i18n"
-	"github.com/lordaeron-priv/ts6-calbot/internal/query"
-	"github.com/lordaeron-priv/ts6-calbot/internal/store"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/cal"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
 // QueryAPI = die vom Bot genutzte Query-Funktion (dienlich fuer Tests).

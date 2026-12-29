@@ -22,7 +22,13 @@ type Session struct {
 	log      *slog.Logger
 	cur      atomic.Pointer[query.Client]
 	selfClid atomic.Value // string — eigener clid
-	calCid   atomic.Value // string — Kalender-Channel-cid
+	calCid   atomic.Value // string — Kalender-Channel-cid (Postziel)
+	// homeCid = Ruhe-Channel des Query-Clients (bot.home_channel,
+	// Fallback Kalender) — der einzige Channel, dessen Chat er
+	// sieht (!-Befehle). Getrennt von calCid, damit der Bot im
+	// Default-Channel sitzen kann, waehrend Kalender-Posts weiter
+	// in den Kalender-Channel gehen.
+	homeCid atomic.Value // string
 	// connSince = Zeitpunkt des letzten erfolgreichen Connects —
 	// Module nutzen ihn, um den initialem notifycliententerview-
 	// Snapshot-Burst (alle Online-User "joinen") von echten Joins
@@ -106,18 +112,32 @@ func (s *Session) connectOnce() error {
 		len(r.Rows) > 0 {
 		s.selfClid.Store(r.Rows[0]["client_id"])
 	}
-	// In den Kalender-Channel ziehen → sichtbar + Channel-Chat.
-	// calCid vorher zuruecksetzen — sonst bleibt bei geloeschtem
-	// Channel eine tote cid aus der vorigen Session stehen.
+	// Kalender-Channel = Postziel (calCid); Ruhe-Channel = homeCid
+	// (bot.home_channel, Fallback Kalender) — dorthin ziehen →
+	// sichtbar + dessen Channel-Chat ist die Command-Flaeche.
+	// Beide vorher zuruecksetzen — sonst bleiben bei geloeschten
+	// Channels tote cids aus der vorigen Session stehen.
 	s.calCid.Store("")
+	s.homeCid.Store("")
 	if cid := s.findChannel(cl, snap.Calendar.ChannelName); cid != "" {
 		s.calCid.Store(cid)
+	}
+	home := snap.Bot.HomeChannel
+	if home == "" {
+		home = snap.Calendar.ChannelName
+	}
+	if cid := s.findChannel(cl, home); cid != "" {
+		s.homeCid.Store(cid)
 		if me, _ := s.selfClid.Load().(string); me != "" {
 			if r := cl.Exec((&query.Command{Name: "clientmove"}).
 				P("clid", me).P("cid", cid)); !r.OK {
-				s.log.Warn("clientmove Kalender", "err", r.Message)
+				s.log.Warn("clientmove home", "err", r.Message)
 			}
 		}
+	} else if home != "" {
+		// Ohne homeCid bleibt der Bot im Default-Channel — Channel-
+		// Befehle laufen dann dort, nicht im gewollten Channel.
+		s.log.Warn("home-channel nicht gefunden", "channel", home)
 	}
 	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave/
 	// Move-Events) nur wenn ein Modul sie braucht (onboard/
@@ -182,6 +202,13 @@ func (s *Session) CalCid() string {
 	return v
 }
 
+// HomeCid = cid des Ruhe-Channels (bot.home_channel, Fallback
+// Kalender) — dort sitzt der Query-Client und sieht den Chat.
+func (s *Session) HomeCid() string {
+	v, _ := s.homeCid.Load().(string)
+	return v
+}
+
 // ConnectedAt = Zeitpunkt des letzten erfolgreichen Connects
 // (Zero-Time wenn noch nie verbunden).
 func (s *Session) ConnectedAt() time.Time {
@@ -190,8 +217,15 @@ func (s *Session) ConnectedAt() time.Time {
 }
 
 // SetCalCid aktualisiert die cid, wenn der Channel nachtraeglich
-// angelegt wurde (syncui findet/legt ihn beim Render).
-func (s *Session) SetCalCid(cid string) { s.calCid.Store(cid) }
+// angelegt wurde (syncui findet/legt ihn beim Render). Deckt auch
+// homeCid, solange der Home-Channel auf den Kalender-Fallback
+// zeigt (kein explizites bot.home_channel).
+func (s *Session) SetCalCid(cid string) {
+	s.calCid.Store(cid)
+	if s.cfg.Snapshot().Bot.HomeChannel == "" {
+		s.homeCid.Store(cid)
+	}
+}
 
 // SendChannel sendet Text in einen Channel (targetmode=2).
 // ACHTUNG (TS6, help sendtextmessage): bei targetmode=2|3 wird
@@ -236,7 +270,10 @@ func (s *Session) clientMove(cid string) query.Result {
 func (s *Session) PostToChannel(cid string, lines []string) int {
 	s.posMu.Lock()
 	defer s.posMu.Unlock()
-	home := s.CalCid()
+	home := s.HomeCid()
+	if home == "" {
+		home = s.CalCid()
+	}
 	moved := false
 	if cid != "" && cid != home {
 		if r := s.clientMove(cid); !r.OK {

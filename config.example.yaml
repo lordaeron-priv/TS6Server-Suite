@@ -16,6 +16,10 @@ query:
 bot:
   name: "TS6Suite"               # visible name of the query client
   lang: "de"                     # de|en — catalogs are extensible
+  # home_channel: the one channel whose chat the bot sees — !commands
+  # typed there reach it. Default "" = calendar.channel_name. Pick your
+  # default/lobby channel so newcomers can just type there.
+  home_channel: ""
 
 # Feature modules — calendar runs by default (fork base);
 # community modules are opt-in.

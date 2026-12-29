@@ -28,6 +28,7 @@ type QueryAPI interface {
 	SendChannel(cid, msg string) query.Result
 	SelfClid() string
 	CalCid() string
+	HomeCid() string // Ruhe-Channel = der Channel mit Chat-Sicht
 	ClientDBID(clid string) (cldbid, nick string, sgs []string, ctype string)
 }
 
@@ -62,6 +63,16 @@ func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
 
 // lang = aktuelle Bot-Sprache aus dem jeweils gueltigen Config-Snapshot.
 func (b *Bot) lang() string { return b.cfg.Snapshot().Bot.Lang }
+
+// homeName = Name des Ruhe-Channels fuer die help-Auskunft
+// (bot.home_channel, Fallback calendar.channel_name).
+func (b *Bot) homeName() string {
+	c := b.cfg.Snapshot()
+	if c.Bot.HomeChannel != "" {
+		return c.Bot.HomeChannel
+	}
+	return c.Calendar.ChannelName
+}
 
 // RedeemToken loest einen Login-Token ein (Web /auth?t=).
 // Einmalig + 10 min TTL. Liefert cldbid+nick+sgs des Users.
@@ -107,7 +118,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	case "2":
 		cid := props["target"]
 		if cid == "" {
-			cid = b.q.CalCid()
+			cid = b.q.HomeCid()
 		}
 		if cid == "" {
 			return
@@ -125,8 +136,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	pmReply := false // RSVP-Quittungen immer privat
 	switch cmd {
 	case "help":
-		reply = i18n.T(b.lang(), "help",
-			b.cfg.Snapshot().Calendar.ChannelName)
+		reply = i18n.T(b.lang(), "help", b.homeName())
 	case "events", "list":
 		reply = b.cmdEvents()
 	case "event":
@@ -170,8 +180,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 			cmd, args, func(l string) { b.q.SendPM(clid, l) }) {
 			return
 		}
-		reply = i18n.T(b.lang(), "help",
-			b.cfg.Snapshot().Calendar.ChannelName)
+		reply = i18n.T(b.lang(), "help", b.homeName())
 	}
 	if pmReply {
 		replyFn = func(l string) { b.q.SendPM(clid, l) }

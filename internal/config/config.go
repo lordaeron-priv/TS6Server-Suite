@@ -37,6 +37,9 @@ type Config struct {
 		Name     string `yaml:"name"`      // sichtbarer Name des Query-Clients
 		Lang     string `yaml:"lang"`      // Default-Sprache de/en
 		TokenMin int    `yaml:"token_min"` // Login-Token-TTL (Minuten)
+		// Ruhe-Channel des Query-Clients = der eine Channel, dessen
+		// Chat der Bot sieht (!-Befehle). "" → calendar.channel_name.
+		HomeChannel string `yaml:"home_channel"`
 	} `yaml:"bot"`
 
 	Calendar struct {

@@ -1,5 +1,5 @@
 {
-  "help": "Befehle per PM an den Bot, im Server-Chat oder im %s-Channel-Chat: !events | !event <id> | !ja !nein !vll [id] [tank|heal|dps] [klasse] | !rsvp [id] ja|nein|vielleicht [rolle] [klasse] [notiz] | !me | !kalender (Web-Login) | !add | !poll | !audit (Admin) | !help",
+  "help": "Befehle per PM an den Bot oder im %s-Channel-Chat: !events | !event <id> | !ja !nein !vll [id] [tank|heal|dps] [klasse] | !rsvp [id] ja|nein|vielleicht [rolle] [klasse] [notiz] | !me | !kalender (Web-Login) | !add | !poll | !audit (Admin) | !help",
   "no_events": "Keine kommenden Events.",
   "events_header": "Kommende Events:",
   "event_line": "#%d — %s (%s, %d min) — Zusagen: %d",

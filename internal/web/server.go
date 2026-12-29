@@ -82,6 +82,16 @@ type Server struct {
 	// LicStatus — optional status source for the license/upstream
 	// watchdog shown on /admin (wired by main when licwatch runs).
 	LicStatus func() *licwatch.Status
+
+	// Extra = zusaetzliche Routen von Suite-Modulen (vor Run()
+	// registrieren — z.B. Webhook-Endpoints von internal/hooks).
+	Extra []ExtraRoute
+}
+
+// ExtraRoute = Pattern + Handler eines Moduls im selben Mux.
+type ExtraRoute struct {
+	Pattern string
+	Handler http.HandlerFunc
 }
 
 type srCnt struct {
@@ -252,6 +262,11 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
+	// Suite-Modul-Routen (unauthentifizierte Endpoints regeln ihre
+	// Absicherung selbst — z.B. HMAC beim GitHub-Webhook).
+	for _, r := range s.Extra {
+		mux.HandleFunc(r.Pattern, r.Handler)
+	}
 	listen := s.cfg.Snapshot().Web.Listen
 	s.log.Info("web-ui", "listen", listen)
 	return http.ListenAndServe(listen, mux)

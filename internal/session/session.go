@@ -166,6 +166,17 @@ func (s *Session) SendChannel(cid, msg string) query.Result {
 		P("targetmode", "2").P("target", cid).P("msg", msg))
 }
 
+// ChannelCid loest einen Channel-Namen auf die cid auf
+// ("" = nicht gefunden oder Session down). Fuer Module, die in
+// beliebige Channel posten (Webhooks-Feeds o.ae.).
+func (s *Session) ChannelCid(name string) string {
+	cl := s.cur.Load()
+	if cl == nil {
+		return ""
+	}
+	return s.findChannel(cl, name)
+}
+
 // findChannel sucht cid per (unescaped) channel_name.
 func (s *Session) findChannel(cl *query.Client, name string) string {
 	if name == "" {

@@ -26,6 +26,24 @@ features:
   audit: false                   # server event log + web page
   automod: false                 # raid/flood protection (global)
 
+# Webhook feeds (features.webhooks must be true). Push feeds get a
+# public endpoint POST /hooks/<name> on the web listener — the host
+# must be reachable for the sender (port forward / reverse proxy)!
+webhooks:
+  feeds: []
+  # - name: "dev"                  # → POST /hooks/dev
+  #   type: github                 # GitHub repo webhook (push/PR/release/issues)
+  #   channel: "dev-feed"          # channel name; "" = calendar channel
+  #   secret: "CHANGE-ME"          # HMAC secret (X-Hub-Signature-256) —
+  #                                # set the SAME value in the GitHub webhook!
+  #                                # Empty = unverified endpoint (not recommended
+  #                                # on public listeners).
+  # - name: "news"
+  #   type: rss                    # RSS/Atom poller
+  #   url: "https://example.com/feed.xml"
+  #   channel: "news"
+  #   interval_min: 15             # default 15
+
 calendar:
   channel_name: "📅 Kalender"    # display channel ("" = off)
   channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"

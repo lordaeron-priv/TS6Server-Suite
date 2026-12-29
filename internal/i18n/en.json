@@ -193,5 +193,18 @@
   "ui.ad.lic.expired": "TS6 beta license has expired — the server will not run until it is updated.",
   "ui.ad.lic.warnl": "Warn days ahead",
   "ui.ad.lic.expl": "Expiry (fallback)",
-  "ui.ad.lic.hint": "The license expiry is not exposed via ServerQuery — the date comes from the upstream release notes or the fallback above."
+  "ui.ad.lic.hint": "The license expiry is not exposed via ServerQuery — the date comes from the upstream release notes or the fallback above.",
+  "hook.push": "[b]%s[/b] +%d commit(s) on [b]%s[/b] — %s: %s",
+  "hook.more": "…+%d more",
+  "hook.compare": "diff",
+  "hook.link": "[url=%s]%s[/url]",
+  "hook.pr": "[b]%s[/b] PR #%d %s: %s — %s",
+  "hook.rel": "[b]%s[/b] release [b]%s[/b] by %s",
+  "hook.issue": "[b]%s[/b] issue #%d %s: %s — %s",
+  "hook.rss": "[b]%s[/b] %s [url=%s]%s[/url]",
+  "hook.rss.skip": "…%d older items skipped (burst cap)",
+  "hook.act.opened": "opened",
+  "hook.act.closed": "closed",
+  "hook.act.merged": "merged",
+  "hook.act.reopened": "reopened"
 }

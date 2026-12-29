@@ -86,7 +86,24 @@ type Config struct {
 
 	DBPath string `yaml:"db_path"` // SQLite-Datei
 
+	// Webhooks-Feeds (features.webhooks): GitHub-Push-Endpoints +
+	// RSS/Atom-Poller, die in TS-Channels posten.
+	Webhooks struct {
+		Feeds []FeedConf `yaml:"feeds"`
+	} `yaml:"webhooks"`
+
 	Features FeatureSet `yaml:"features"`
+}
+
+// FeedConf = eine Webhook-/Feed-Quelle → Channel-Post.
+type FeedConf struct {
+	Name    string `yaml:"name"`    // Route /hooks/<name> + Dedupe-Key
+	Type    string `yaml:"type"`    // github (Push) | rss (Poll)
+	Channel string `yaml:"channel"` // Ziel-Channel-Name; "" = Kalender-Channel
+	Secret  string `yaml:"secret"`  // github: HMAC-Secret (X-Hub-Signature-256)
+	URL     string `yaml:"url"`     // rss: Feed-URL
+	// rss: Poll-Intervall in Minuten (Default 15)
+	IntervalMin int `yaml:"interval_min"`
 }
 
 // FeatureSet = Schaltbarkeit der Suite-Module. Kalender ist das
@@ -114,6 +131,9 @@ func IconsDir() string { return filepath.Join(DataDir, "icons") }
 // themeNameRe = erlaubte Theme-Namen (Ordnername = Theme-Name — das
 // Muster macht den Namen URL- und pfadsicher).
 var themeNameRe = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// feedNameRe = erlaubte Feed-Namen (werden URL-Pfad /hooks/<name>).
+var feedNameRe = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
 // themeFileRe = Dateien, die ein Theme-Ordner/-Zip enthalten darf:
 // Pflicht theme.css + optionale Artwork-Dateien.
@@ -422,6 +442,34 @@ func Load(path string) (*Config, error) {
 	// Alles andere ist opt-in (explizit true im yaml).
 	if c.Features == (FeatureSet{}) {
 		c.Features.Calendar = true
+	}
+	// Webhook-Feeds validieren (fail-fast bei kaputten Eintraegen)
+	feedSeen := map[string]bool{}
+	for i, f := range c.Webhooks.Feeds {
+		if !feedNameRe.MatchString(f.Name) {
+			return nil, fmt.Errorf(
+				"webhooks.feeds[%d]: ungueltiger name %q", i, f.Name)
+		}
+		if feedSeen[f.Name] {
+			return nil, fmt.Errorf(
+				"webhooks.feeds[%d]: name %q doppelt", i, f.Name)
+		}
+		feedSeen[f.Name] = true
+		switch f.Type {
+		case "github":
+		case "rss":
+			if f.URL == "" {
+				return nil, fmt.Errorf(
+					"webhooks.feeds[%d] (%s): url fehlt", i, f.Name)
+			}
+		default:
+			return nil, fmt.Errorf(
+				"webhooks.feeds[%d] (%s): unbekannter type %q",
+				i, f.Name, f.Type)
+		}
+		if f.IntervalMin <= 0 {
+			c.Webhooks.Feeds[i].IntervalMin = 15
+		}
 	}
 	if c.Web.ThemeCSS == "" {
 		c.Web.ThemeCSS = "/static/style.css"

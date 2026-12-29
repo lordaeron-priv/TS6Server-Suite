@@ -193,5 +193,18 @@
   "ui.ad.lic.expired": "TS6-Beta-Lizenz ist abgelaufen — der Server läuft erst nach einem Update wieder.",
   "ui.ad.lic.warnl": "Vorwarnung (Tage)",
   "ui.ad.lic.expl": "Ablaufdatum (Fallback)",
-  "ui.ad.lic.hint": "Das Lizenz-Ablaufdatum ist nicht per ServerQuery abrufbar — es stammt aus den Upstream-Release-Notes oder dem Fallback-Datum oben."
+  "ui.ad.lic.hint": "Das Lizenz-Ablaufdatum ist nicht per ServerQuery abrufbar — es stammt aus den Upstream-Release-Notes oder dem Fallback-Datum oben.",
+  "hook.push": "[b]%s[/b] +%d Commit(s) auf [b]%s[/b] — %s: %s",
+  "hook.more": "…+%d weitere",
+  "hook.compare": "Diff",
+  "hook.link": "[url=%s]%s[/url]",
+  "hook.pr": "[b]%s[/b] PR #%d %s: %s — %s",
+  "hook.rel": "[b]%s[/b] Release [b]%s[/b] von %s",
+  "hook.issue": "[b]%s[/b] Issue #%d %s: %s — %s",
+  "hook.rss": "[b]%s[/b] %s [url=%s]%s[/url]",
+  "hook.rss.skip": "…%d ältere Items übersprungen (Burst-Deckel)",
+  "hook.act.opened": "eröffnet",
+  "hook.act.closed": "geschlossen",
+  "hook.act.merged": "gemergt",
+  "hook.act.reopened": "wieder geöffnet"
 }

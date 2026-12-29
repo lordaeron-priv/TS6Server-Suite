@@ -792,6 +792,24 @@ func (s *Store) ListBans() ([]Ban, error) {
 	return out, rows.Err()
 }
 
+// ---------- Feeds (Webhook-/RSS-Dedupe) ----------
+
+// FeedSeen: wurde diese guid des Feeds schon gepostet?
+func (s *Store) FeedSeen(feed, guid string) bool {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM feed_items
+		WHERE feed=? AND guid=?`, feed, guid).Scan(&n)
+	return n > 0
+}
+
+// FeedMark merkt eine guid als gepostet.
+func (s *Store) FeedMark(feed, guid string) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO feed_items
+		(feed,guid,posted) VALUES (?,?,?)`,
+		feed, guid, time.Now().Unix())
+	return err
+}
+
 // ---------- scan ----------
 
 type scanner interface {
@@ -919,6 +937,12 @@ CREATE TABLE IF NOT EXISTS poll_votes (
   cldbid TEXT NOT NULL,
   name TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (option_id, cldbid)
+);
+CREATE TABLE IF NOT EXISTS feed_items (
+  feed TEXT NOT NULL,
+  guid TEXT NOT NULL,
+  posted INTEGER NOT NULL,
+  PRIMARY KEY (feed, guid)
 );
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `

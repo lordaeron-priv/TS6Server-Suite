@@ -14,6 +14,7 @@ import (
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/hooks"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/licwatch"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/remind"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/session"
@@ -67,11 +68,33 @@ func main() {
 	}
 	webSrv.OnChange = trigger
 
+	// Webhooks-Modul: GitHub-Push-Endpoints (+ RSS-Poller) →
+	// Channel-Posts. GitHub-Feeds brauchen den Web-Listener.
+	var hk *hooks.Service
+	if cfg.Features.Webhooks {
+		hk = hooks.New(rc, st, sess, log)
+		webSrv.Extra = append(webSrv.Extra, web.ExtraRoute{
+			Pattern: "POST /hooks/{name}", Handler: hk.Handle})
+		hasGH := false
+		for _, f := range cfg.Webhooks.Feeds {
+			if f.Type == "github" {
+				hasGH = true
+			}
+		}
+		if hasGH && cfg.Web.Listen == "" {
+			log.Warn("webhooks: github-feeds ohne web.listen " +
+				"nicht erreichbar")
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	go sess.Run(ctx)
+	if hk != nil {
+		go hk.Run(ctx)
+	}
 	if cfg.Web.Listen != "" {
 		go func() {
 			if err := webSrv.Run(); err != nil {

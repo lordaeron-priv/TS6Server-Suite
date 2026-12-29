@@ -17,6 +17,7 @@
   <p><code class="key">{{.Key}}</code></p>
 </div>{{end}}
 
+<div class="panel">
 <h2>{{.Tr "ui.co.pending"}}</h2>
 {{if .Vouches}}
 <table><thead><tr><th>{{.Tr "ui.co.guest"}}</th><th>{{.Tr "ui.co.votes"}}</th><th>{{.Tr "ui.co.online"}}</th><th></th></tr></thead>
@@ -32,6 +33,7 @@
     <button class="btn mini dim">{{.Tr "ui.co.memberkey"}}</button></form></td></tr>
 {{end}}</tbody></table>
 {{else}}<p class="empty">{{.Tr "ui.co.none"}}</p>{{end}}
+</div>
 {{if .IsAdmin}}</div>{{end}}</main>
 <footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
 </body>

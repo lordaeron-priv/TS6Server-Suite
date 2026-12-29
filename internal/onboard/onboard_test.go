@@ -23,6 +23,7 @@ type fakeQ struct {
 	keys    []string // vergebene Privilege-Keys
 	clients []map[string]string
 	infos   map[string][]string // clid → sgs
+	dbids   map[string]string   // clid → cldbid (sonst "77"+clid)
 	failSG  bool
 	conAt   time.Time // 0 = "vor 1min connected"
 }
@@ -44,11 +45,15 @@ func (f *fakeQ) PostToChannel(cid string, lines []string) int {
 	return len(lines)
 }
 func (f *fakeQ) ClientDBID(clid string) (string, string, []string) {
-	return "77", "Nick-" + clid, f.infos[clid]
+	id := "77" + clid
+	if f.dbids[clid] != "" {
+		id = f.dbids[clid]
+	}
+	return id, "Nick-" + clid, f.infos[clid]
 }
 func (f *fakeQ) ServerGroupAddClient(sgid, cldbid string) query.Result {
 	if f.failSG {
-		return query.Result{OK: false, Code: 2568, Message: "duplicate"}
+		return query.Result{OK: false, Code: 2568, Message: "dup"}
 	}
 	f.groups = append(f.groups, sgid+":"+cldbid)
 	return query.Result{OK: true, Code: 0}
@@ -59,9 +64,6 @@ func (f *fakeQ) PrivilegeKeyAdd(sgid, desc string) (string, error) {
 }
 func (f *fakeQ) ChannelCid(name string) string { return "9" }
 func (f *fakeQ) SelfClid() string              { return "1" }
-
-// ConnectedAt: "vor einer Minute verbunden" — enterviews gelten
-// als echte Joins; conAt ueberschreibt (Snapshot-Burst-Test).
 func (f *fakeQ) ConnectedAt() time.Time {
 	if !f.conAt.IsZero() {
 		return f.conAt
@@ -69,22 +71,29 @@ func (f *fakeQ) ConnectedAt() time.Time {
 	return time.Now().Add(-time.Minute)
 }
 
-func svc(t *testing.T, mode string, group int,
-	cooldownH int) (*Service, *fakeQ) {
+func svc(t *testing.T, mut func(*config.Config)) (*Service, *fakeQ) {
 	t.Helper()
 	c := &config.Config{}
 	c.Bot.Lang = "de"
 	c.Features.Onboard = true
-	c.Onboard.Mode = mode
-	c.Onboard.MemberGroup = group
-	c.Onboard.CooldownH = cooldownH
+	c.Onboard.Mode = "agree"
+	c.Onboard.MemberGroup = 12
+	c.Onboard.CooldownH = 24
+	c.Onboard.VouchQuorum = 1
+	c.Onboard.VouchMaxOpen = 5
+	c.Onboard.VouchExpiryDays = 7
+	c.Calendar.Admins = []string{"sg:6", "999"}
+	if mut != nil {
+		mut(c)
+	}
 	rc := config.NewRuntime(c)
 	st, err := store.Open(t.TempDir() + "/t.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	q := &fakeQ{infos: map[string][]string{}}
+	q := &fakeQ{infos: map[string][]string{},
+		dbids: map[string]string{}}
 	return New(rc, st, q, testLog()), q
 }
 
@@ -95,18 +104,22 @@ func joinProps(clid string) map[string]string {
 	}
 }
 
+func reply() (func(string), *[]string) {
+	var out []string
+	return func(l string) { out = append(out, l) }, &out
+}
+
 func TestJoinWelcome(t *testing.T) {
-	s, q := svc(t, "agree", 12, 24)
+	s, q := svc(t, nil)
 	q.clients = []map[string]string{
 		{"clid": "5", "client_type": "0"},
-		{"clid": "1", "client_type": "1"}, // wir selbst
+		{"clid": "1", "client_type": "1"},
 	}
 	s.OnEnter(joinProps("5"))
 	if len(q.pms) == 0 || !strings.Contains(q.pms[0], "5|") ||
 		!strings.Contains(q.pms[0], "Nick-5") {
 		t.Fatalf("welcome pm = %v", q.pms)
 	}
-	// agree-Hinweis muss mitgeschickt werden
 	found := false
 	for _, pm := range q.pms {
 		if strings.Contains(pm, "!agree") {
@@ -116,99 +129,36 @@ func TestJoinWelcome(t *testing.T) {
 	if !found {
 		t.Fatalf("kein agree-Hinweis in %v", q.pms)
 	}
-	// Rejoin sofort danach → Cooldown, keine neue PM
+	// Rejoin → Cooldown
 	s.OnEnter(joinProps("5"))
-	if len(q.pms) != 2 { // welcome(1) + agree-Hint(1)
+	if len(q.pms) != 2 {
 		t.Fatalf("cooldown ignoriert: %v", q.pms)
 	}
 }
 
 func TestJoinSkipsQueryAndMember(t *testing.T) {
-	s, q := svc(t, "agree", 12, 24)
+	s, q := svc(t, nil)
 	q.clients = []map[string]string{
-		{"clid": "5", "client_type": "1"}, // Query-Client
+		{"clid": "5", "client_type": "1"},
 		{"clid": "6", "client_type": "0"},
 	}
 	s.OnEnter(joinProps("5"))
 	if len(q.pms) != 0 {
 		t.Fatalf("query-client begruesst: %v", q.pms)
 	}
-	// bereits Member (sgid 12 in Liste) → kein Onboarding
-	q.infos["6"] = []string{"9", "12"}
+	q.infos["6"] = []string{"9", "12"} // schon Member
 	s.OnEnter(joinProps("6"))
 	if len(q.pms) != 0 {
 		t.Fatalf("member begruesst: %v", q.pms)
 	}
 }
 
-func TestTokenMode(t *testing.T) {
-	s, q := svc(t, "token", 12, 24)
-	q.clients = []map[string]string{
-		{"clid": "5", "client_type": "0"}}
-	s.OnEnter(joinProps("5"))
-	if len(q.keys) != 1 || q.keys[0] != "12:onboard Nick-5" {
-		t.Fatalf("keys=%v", q.keys)
-	}
-	found := false
-	for _, pm := range q.pms {
-		if strings.Contains(pm, "KEY-12") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("kein Key in PMs %v", q.pms)
-	}
-}
-
-func TestAgree(t *testing.T) {
-	s, q := svc(t, "agree", 12, 24)
-	var replies []string
-	replyFn := func(l string) { replies = append(replies, l) }
-
-	// fremdes Kommando → nicht behandelt
-	if s.CmdHook("5", "77", "N", nil, "foo", nil, replyFn) {
-		t.Fatal("fremdes cmd behandelt")
-	}
-	// !agree → servergroupaddclient
-	if !s.CmdHook("5", "77", "N", []string{"9"}, "agree", nil, replyFn) {
-		t.Fatal("agree nicht behandelt")
-	}
-	if len(q.groups) != 1 || q.groups[0] != "12:77" {
-		t.Fatalf("groups=%v", q.groups)
-	}
-	if len(replies) != 1 || !strings.Contains(replies[0], "akzeptiert") {
-		t.Fatalf("replies=%v", replies)
-	}
-	// bereits Member → already
-	replies = nil
-	s.CmdHook("5", "77", "N", []string{"12"}, "agree", nil, replyFn)
-	if len(replies) != 1 ||
-		!strings.Contains(replies[0], "bereits Member") {
-		t.Fatalf("already replies=%v", replies)
-	}
-	// Fehlerfall
-	q.failSG = true
-	replies = nil
-	s.CmdHook("9", "88", "X", []string{"9"}, "agree", nil, replyFn)
-	if len(replies) != 1 || !strings.Contains(replies[0], "fehlgeschlagen") {
-		t.Fatalf("fail replies=%v", replies)
-	}
-	// token-Modus → Hinweis statt Vergabe
-	s2, _ := svc(t, "token", 12, 24)
-	replies = nil
-	s2.CmdHook("5", "77", "N", nil, "agree", nil, replyFn)
-	if len(replies) != 1 || !strings.Contains(replies[0], "Privilege") {
-		t.Fatalf("token replies=%v", replies)
-	}
-}
-
-// Snapshot-Burst: enterviews innerhalb der Grace nach Connect
-// werden uebersprungen (Reconnect wuerde sonst alle begruessen).
+// Snapshot-Burst nach Connect → skip.
 func TestConnectGraceSkipsBurst(t *testing.T) {
-	s, q := svc(t, "agree", 12, 24)
+	s, q := svc(t, nil)
 	q.clients = []map[string]string{
 		{"clid": "5", "client_type": "0"}}
-	q.conAt = time.Now() // "gerade erst verbunden"
+	q.conAt = time.Now()
 	s.OnEnter(joinProps("5"))
 	if len(q.pms) != 0 {
 		t.Fatalf("burst-enterview begruesst: %v", q.pms)
@@ -216,7 +166,7 @@ func TestConnectGraceSkipsBurst(t *testing.T) {
 }
 
 func TestCooldownExpiry(t *testing.T) {
-	s, q := svc(t, "none", 0, 24)
+	s, q := svc(t, func(c *config.Config) { c.Onboard.Mode = "none"; c.Onboard.MemberGroup = 0 })
 	q.clients = []map[string]string{
 		{"clid": "5", "client_type": "0"}}
 	s.OnEnter(joinProps("5"))
@@ -224,13 +174,199 @@ func TestCooldownExpiry(t *testing.T) {
 	if first == 0 {
 		t.Fatal("keine welcome pm")
 	}
-	// Timestamp zuruecksetzen → Cooldown abgelaufen → erneute PM
-	if err := s.st.WelcomedSet("77",
+	if err := s.st.WelcomedSet("775",
 		time.Now().Add(-48*time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
 	s.OnEnter(joinProps("5"))
 	if len(q.pms) <= first {
 		t.Fatal("cooldown-expiry begruesst nicht erneut")
+	}
+}
+
+// !agree markiert nur — kein Member-Grant (Admin-Gate).
+func TestAgreeMarksOnly(t *testing.T) {
+	s, q := svc(t, nil)
+	fn, out := reply()
+	s.CmdHook("5", "775", "N", []string{"9"}, "agree", nil, fn)
+	if len(q.groups) != 0 {
+		t.Fatalf("agree vergab Gruppe: %v", q.groups)
+	}
+	if _, ok := s.st.AgreedAt("775"); !ok {
+		t.Fatal("agreed nicht markiert")
+	}
+	if len(*out) != 1 || !strings.Contains((*out)[0], "akzeptiert") {
+		t.Fatalf("reply=%v", *out)
+	}
+	// nochmal → "bereits"
+	*out = nil
+	s.CmdHook("5", "775", "N", []string{"9"}, "agree", nil, fn)
+	if !strings.Contains((*out)[0], "bereits") {
+		t.Fatalf("reply=%v", *out)
+	}
+}
+
+// Vouch-Grundfluss: Member stimmt → Quorum 1 → Grant + PMs.
+func TestVouchGrantsAtQuorum(t *testing.T) {
+	s, q := svc(t, nil)
+	// Gast 5 hat agreed, Member 7 in member_group 12
+	s.st.AgreedMark("775")
+	q.clients = []map[string]string{
+		{"clid": "5", "client_type": "0",
+			"client_nickname": "Gast"},
+		{"clid": "7", "client_type": "0",
+			"client_nickname": "Mem"},
+	}
+	fn, out := reply()
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if len(q.groups) != 1 || q.groups[0] != "12:775" {
+		t.Fatalf("groups=%v", q.groups)
+	}
+	if !strings.Contains((*out)[0], "Member") {
+		t.Fatalf("reply=%v", *out)
+	}
+	// Gast bekam member_pm
+	gotMemberPM := false
+	for _, pm := range q.pms {
+		if strings.Contains(pm, "5|") &&
+			strings.Contains(pm, "Member") {
+			gotMemberPM = true
+		}
+	}
+	if !gotMemberPM {
+		t.Fatalf("keine member-pm: %v", q.pms)
+	}
+}
+
+// Vouch-Guards: nicht-member, self, nicht-agreed, dup.
+func TestVouchGuards(t *testing.T) {
+	s, q := svc(t, func(c *config.Config) {
+		c.Onboard.VouchQuorum = 2 // kein sofort-Grant
+	})
+	q.clients = []map[string]string{
+		{"clid": "5", "client_type": "0",
+			"client_nickname": "Gast"},
+		{"clid": "7", "client_type": "0",
+			"client_nickname": "Mem"},
+	}
+	fn, out := reply()
+
+	// Caller kein Member
+	s.CmdHook("8", "778", "X", []string{"9"}, "vouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "Nur Member") {
+		t.Fatalf("nomember reply=%v", *out)
+	}
+	// Self
+	*out = nil
+	s.CmdHook("5", "775", "Gast", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "selbst") {
+		t.Fatalf("self reply=%v", *out)
+	}
+	// Nicht agreed
+	*out = nil
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "akzeptiert") {
+		t.Fatalf("notagreed reply=%v", *out)
+	}
+	// Jetzt agreed → vouch zaehlt (1/2)
+	s.st.AgreedMark("775")
+	*out = nil
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "(1/2") ||
+		len(q.groups) != 0 {
+		t.Fatalf("vote reply=%v groups=%v", *out, q.groups)
+	}
+	// Dup
+	*out = nil
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "bereits") {
+		t.Fatalf("dup reply=%v", *out)
+	}
+	// Zweite Stimme → Quorum → Grant
+	*out = nil
+	s.CmdHook("8", "778", "Mem2", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if len(q.groups) != 1 || q.groups[0] != "12:775" {
+		t.Fatalf("quorum groups=%v", q.groups)
+	}
+}
+
+// unvouch zieht Stimme zurueck.
+func TestUnvouch(t *testing.T) {
+	s, q := svc(t, func(c *config.Config) {
+		c.Onboard.VouchQuorum = 3
+	})
+	s.st.AgreedMark("775")
+	q.clients = []map[string]string{
+		{"clid": "5", "client_type": "0",
+			"client_nickname": "Gast"},
+	}
+	fn, out := reply()
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "unvouch",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[1], "zurückgezogen") {
+		t.Fatalf("unvouch reply=%v", *out)
+	}
+	if len(s.st.VouchList("775", 24*time.Hour)) != 0 {
+		t.Fatal("vouch nicht entfernt")
+	}
+}
+
+// approve/memberkey = Admin-only.
+func TestAdminPaths(t *testing.T) {
+	s, q := svc(t, nil)
+	s.st.AgreedMark("775")
+	q.clients = []map[string]string{
+		{"clid": "5", "client_type": "0",
+			"client_nickname": "Gast"},
+	}
+	fn, out := reply()
+	// Nicht-Admin → admin_only
+	s.CmdHook("7", "777", "X", []string{"9"}, "approve",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "Berechtigung") {
+		t.Fatalf("nonadmin reply=%v", *out)
+	}
+	// Admin (cldbid 999 in admins)
+	*out = nil
+	s.CmdHook("7", "999", "Boss", []string{"9"}, "approve",
+		[]string{"Gast"}, fn)
+	if len(q.groups) != 1 || q.groups[0] != "12:775" {
+		t.Fatalf("approve groups=%v", q.groups)
+	}
+	// Gast ist jetzt Member → memberkey sagt "bereits Member"
+	q.infos["5"] = []string{"12"}
+	*out = nil
+	s.CmdHook("7", "999", "Boss", []string{"9"}, "memberkey",
+		[]string{"Gast"}, fn)
+	if !strings.Contains((*out)[0], "bereits") {
+		t.Fatalf("ismember reply=%v", *out)
+	}
+	// memberkey an neuen Gast → Key per PM
+	q.clients = append(q.clients, map[string]string{
+		"clid": "6", "client_type": "0",
+		"client_nickname": "Gast2"})
+	s.CmdHook("7", "999", "Boss", []string{"9"}, "memberkey",
+		[]string{"Gast2"}, fn)
+	if len(q.keys) != 1 || q.keys[0] != "12:onboard-key" {
+		t.Fatalf("keys=%v", q.keys)
+	}
+}
+
+// mode none: !agree → na.
+func TestAgreeNA(t *testing.T) {
+	s, _ := svc(t, func(c *config.Config) { c.Onboard.Mode = "none" })
+	fn, out := reply()
+	s.CmdHook("5", "775", "N", nil, "agree", nil, fn)
+	if !strings.Contains((*out)[0], "nicht aktiv") {
+		t.Fatalf("reply=%v", *out)
 	}
 }

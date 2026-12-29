@@ -92,27 +92,38 @@ type Config struct {
 		Feeds []FeedConf `yaml:"feeds"`
 	} `yaml:"webhooks"`
 
-	// Onboard (features.onboard): Welcome-PM beim Join + Member-
-	// Vergabe per !agree (Regeln-Akzeptanz) oder Privilege-Key.
-	Onboard struct {
-		// Modus: agree (!agree → servergroupaddclient) | token
-		// (Privilege-Key per PM) | none (nur Welcome-PM)
-		Mode string `yaml:"mode"`
-		// sgid der Member-Gruppe (0 = keine Vergabe)
-		MemberGroup int `yaml:"member_group"`
-		// Welcome-PM-Text (BBCode; {nick} = Username) —
-		// "" = i18n-Default
-		WelcomeText string `yaml:"welcome_text"`
-		// Optionaler Regel-Text (unter dem Welcome-Text)
-		RulesText string `yaml:"rules_text"`
-		// Oeffentlicher Channel fuer "X ist beigetreten" —
-		// "" = aus
-		LobbyChannel string `yaml:"lobby_channel"`
-		// Mindestabstand zwischen Welcome-PMs pro User (h)
-		CooldownH int `yaml:"cooldown_h"`
-	} `yaml:"onboard"`
+	// Onboard (features.onboard): Welcome-PM beim Join + Regeln-
+	// Akzeptanz per !agree. Member-Vergabe ist ein Admin-Gate:
+	// !vouch (Member laden ein, Quorum) | !approve | !memberkey.
+	Onboard OnboardConf `yaml:"onboard"`
 
 	Features FeatureSet `yaml:"features"`
+}
+
+// OnboardConf = Welcome-/Member-Gate-Konfiguration.
+type OnboardConf struct {
+	// agree = !agree markiert Regeln-Akzeptanz | none = nur PM
+	Mode string `yaml:"mode"`
+	// sgid der Member-Gruppe (0 = keine Vergabe-Wege aktiv)
+	MemberGroup int `yaml:"member_group"`
+	// Optional: sgid einer "verifiziert"-Gruppe ohne Rechte,
+	// die !agree vergibt (0 = aus)
+	AgreeGroup int `yaml:"agree_group"`
+	// Vouch-Weg: noetige Member-Stimmen (0 = Vouch aus)
+	VouchQuorum int `yaml:"vouch_quorum"`
+	// Max. offene Einladungen pro Member
+	VouchMaxOpen int `yaml:"vouch_max_open"`
+	// Vouch-Ablauf in Tagen
+	VouchExpiryDays int `yaml:"vouch_expiry_days"`
+	// Welcome-PM-Text (BBCode; {nick} = Username) —
+	// "" = i18n-Default
+	WelcomeText string `yaml:"welcome_text"`
+	// Optionaler Regel-Text (unter dem Welcome-Text)
+	RulesText string `yaml:"rules_text"`
+	// Oeffentlicher Channel fuer "X ist beigetreten" — "" = aus
+	LobbyChannel string `yaml:"lobby_channel"`
+	// Mindestabstand zwischen Welcome-PMs pro User (h)
+	CooldownH int `yaml:"cooldown_h"`
 }
 
 // FeedConf = eine Webhook-/Feed-Quelle → Channel-Post.
@@ -498,17 +509,22 @@ func Load(path string) (*Config, error) {
 	if c.Onboard.CooldownH <= 0 {
 		c.Onboard.CooldownH = 24
 	}
+	if c.Onboard.VouchMaxOpen <= 0 {
+		c.Onboard.VouchMaxOpen = 5
+	}
+	if c.Onboard.VouchExpiryDays <= 0 {
+		c.Onboard.VouchExpiryDays = 7
+	}
 	if c.Features.Onboard {
 		switch c.Onboard.Mode {
-		case "agree", "token", "none":
+		case "agree", "none":
 		default:
 			return nil, fmt.Errorf("onboard.mode: unbekannt %q",
 				c.Onboard.Mode)
 		}
-		if c.Onboard.Mode != "none" && c.Onboard.MemberGroup == 0 {
+		if c.Onboard.VouchQuorum > 0 && c.Onboard.MemberGroup == 0 {
 			return nil, errors.New(
-				"onboard: mode " + c.Onboard.Mode +
-					" braucht member_group (sgid)")
+				"onboard: vouch_quorum braucht member_group (sgid)")
 		}
 	}
 	if c.Web.ThemeCSS == "" {

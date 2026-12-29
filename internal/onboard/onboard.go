@@ -1,12 +1,14 @@
 // Package onboard = Welcome-Flow der Suite: notifycliententerview
-// → Welcome-PM (+ Regeln) → "!agree" vergibt die Member-Gruppe
-// (Modus "agree") oder ein Privilege-Key kommt direkt per PM
-// (Modus "token"). welcomed-Tabelle bremst Rejoin-Spam aus
-// (cooldown_h), Query-Clients (client_type=1) werden uebersprungen.
+// → Welcome-PM (+ Regeln) → "!agree" markiert die Regeln-
+// Akzeptanz. Die Member-Vergabe ist bewusst ein Admin-Gate —
+// drei Wege: !vouch (Member laden ein, Quorum), !approve
+// (Admin direkt), !memberkey (Admin → Privilege-Key per PM).
+// Gaeste bleiben Gaeste, bis ein Mensch sie aufnimmt.
 // Aktiv ueber features.onboard.
 package onboard
 
 import (
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -34,7 +36,7 @@ type QueryAPI interface {
 	ConnectedAt() time.Time
 }
 
-// Service = Welcome-Flow (enterview + !agree).
+// Service = Welcome-Flow (enterview + !-Kommandos).
 type Service struct {
 	cfg    *config.Runtime
 	st     *store.Store
@@ -50,6 +52,11 @@ func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
 	if n, err := st.WelcomedPrune(90 * 24 * time.Hour); err == nil &&
 		n > 0 {
 		log.Info("welcomed gepurged", "rows", n)
+	}
+	if n, err := st.VouchPrune(
+		time.Duration(cfg.Snapshot().Onboard.VouchExpiryDays) *
+			24 * time.Hour); err == nil && n > 0 {
+		log.Info("vouches gepurged", "rows", n)
 	}
 	return s
 }
@@ -107,42 +114,275 @@ func (s *Service) OnEnter(props map[string]string) {
 	}
 }
 
-// CmdHook = bot.Hook fuer unbekannte !-Kommandos: "!agree"/"!accept"
-// akzeptiert die Regeln → Member-Gruppe. true = behandelt.
+// CmdHook = bot.Hook fuer unbekannte !-Kommandos.
+// agree/accept = Regeln-Akzeptanz; vouch/unvouch = Member-
+// Einladungen; approve/memberkey/vouches = Admin-Wege.
+// true = behandelt.
 func (s *Service) CmdHook(clid, cldbid, nick string, sgs []string,
 	cmd string, args []string, replyFn func(string)) bool {
-	if cmd != "agree" && cmd != "accept" {
-		return false
-	}
 	l := s.lang()
 	o := s.cfg.Snapshot().Onboard
-	sgid := strconv.Itoa(o.MemberGroup)
-	switch {
-	case o.Mode != "agree" || o.MemberGroup == 0:
-		if o.Mode == "token" {
-			replyFn(i18n.T(l, "ob.agree_token"))
+	switch cmd {
+	case "agree", "accept":
+		s.cmdAgree(cldbid, sgs, o, l, replyFn)
+	case "vouch":
+		s.cmdVouch(cldbid, nick, sgs, args, o, l, replyFn)
+	case "unvouch":
+		s.cmdUnvouch(cldbid, args, o, l, replyFn)
+	case "approve":
+		if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
+			replyFn(i18n.T(l, "admin_only"))
 			return true
 		}
-		replyFn(i18n.T(l, "ob.agree_na"))
-		return true
-	case hasGroup(sgs, o.MemberGroup):
-		replyFn(i18n.T(l, "ob.agree_already"))
-		return true
+		s.cmdApprove(args, o, l, replyFn)
+	case "memberkey":
+		if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
+			replyFn(i18n.T(l, "admin_only"))
+			return true
+		}
+		s.cmdMemberkey(cldbid, args, o, l, replyFn)
+	case "vouches", "pending":
+		if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
+			replyFn(i18n.T(l, "admin_only"))
+			return true
+		}
+		s.cmdVouches(o, l, replyFn)
+	default:
+		return false
 	}
-	if r := s.q.ServerGroupAddClient(sgid, cldbid); !r.OK {
-		s.log.Warn("onboard: gruppenvergabe fehlgeschlagen",
-			"cldbid", cldbid, "sgid", sgid, "err", r.Message)
-		replyFn(i18n.T(l, "ob.agree_fail"))
-		return true
-	}
-	s.log.Info("onboard: member vergeben",
-		"cldbid", cldbid, "nick", nick, "sgid", sgid)
-	replyFn(i18n.T(l, "ob.agree_ok"))
 	return true
 }
 
+// cmdAgree: Gast akzeptiert Regeln → agreed-Markierung +
+// optionale agree_group. Kein Member-Grant (Admin-Gate!).
+func (s *Service) cmdAgree(cldbid string, sgs []string,
+	o config.OnboardConf, l string, replyFn func(string)) {
+	switch {
+	case o.Mode != "agree":
+		replyFn(i18n.T(l, "ob.agree_na"))
+		return
+	case o.MemberGroup > 0 && hasGroup(sgs, o.MemberGroup):
+		replyFn(i18n.T(l, "ob.agree_member"))
+		return
+	}
+	if _, ok := s.st.AgreedAt(cldbid); ok {
+		replyFn(i18n.T(l, "ob.agreed_again"))
+		return
+	}
+	s.st.AgreedMark(cldbid)
+	if o.AgreeGroup > 0 && !hasGroup(sgs, o.AgreeGroup) {
+		s.q.ServerGroupAddClient(strconv.Itoa(o.AgreeGroup), cldbid)
+	}
+	s.log.Info("onboard: regeln akzeptiert", "cldbid", cldbid)
+	replyFn(i18n.T(l, "ob.agreed"))
+}
+
+// cmdVouch: Member laedt Gast ein → Stimme; bei Quorum Grant.
+func (s *Service) cmdVouch(callerCldbid, callerNick string,
+	callerSgs []string, args []string, o config.OnboardConf,
+	l string, replyFn func(string)) {
+	if o.VouchQuorum <= 0 || o.MemberGroup == 0 {
+		replyFn(i18n.T(l, "ob.nogroup"))
+		return
+	}
+	if !hasGroup(callerSgs, o.MemberGroup) {
+		replyFn(i18n.T(l, "ob.vouch_nomember"))
+		return
+	}
+	nick := strings.Join(args, " ")
+	if nick == "" {
+		replyFn(i18n.T(l, "ob.vouch_usage"))
+		return
+	}
+	clid, gCldbid, gNick, gSgs, err := s.resolveNick(nick)
+	if err != nil || clid == "" {
+		replyFn(i18n.T(l, "ob.vouch_nosuch", safe(nick)))
+		return
+	}
+	exp := time.Duration(o.VouchExpiryDays) * 24 * time.Hour
+	switch {
+	case gCldbid == callerCldbid:
+		replyFn(i18n.T(l, "ob.vouch_self"))
+		return
+	case hasGroup(gSgs, o.MemberGroup):
+		replyFn(i18n.T(l, "ob.vouch_ismember", safe(gNick)))
+		return
+	}
+	if _, ok := s.st.AgreedAt(gCldbid); !ok {
+		replyFn(i18n.T(l, "ob.vouch_notagreed", safe(gNick)))
+		return
+	}
+	for _, v := range s.st.VouchList(gCldbid, exp) {
+		if v.Member == callerCldbid {
+			replyFn(i18n.T(l, "ob.vouch_dup", safe(gNick)))
+			return
+		}
+	}
+	if s.st.VouchOpenCount(callerCldbid, exp) >= o.VouchMaxOpen {
+		replyFn(i18n.T(l, "ob.vouch_limit", o.VouchMaxOpen))
+		return
+	}
+	s.st.VouchAdd(gCldbid, callerCldbid)
+	votes := s.st.VouchList(gCldbid, exp)
+	if len(votes) >= o.VouchQuorum {
+		if s.grantMember(clid, gCldbid, gNick) {
+			replyFn(i18n.T(l, "ob.vouch_granted", safe(gNick)))
+		} else {
+			replyFn(i18n.T(l, "ob.grant_fail"))
+		}
+		return
+	}
+	s.q.SendPM(clid, i18n.T(l, "ob.vouch_guest",
+		safe(callerNick), len(votes), o.VouchQuorum))
+	replyFn(i18n.T(l, "ob.vouch_ok",
+		safe(gNick), len(votes), o.VouchQuorum))
+}
+
+// cmdUnvouch: eigene Stimme zurueckziehen.
+func (s *Service) cmdUnvouch(callerCldbid string, args []string,
+	o config.OnboardConf, l string, replyFn func(string)) {
+	nick := strings.Join(args, " ")
+	if nick == "" {
+		replyFn(i18n.T(l, "ob.vouch_usage"))
+		return
+	}
+	_, gCldbid, gNick, _, err := s.resolveNick(nick)
+	if err != nil || gCldbid == "" {
+		replyFn(i18n.T(l, "ob.vouch_nosuch", safe(nick)))
+		return
+	}
+	if ok, _ := s.st.VouchRemove(gCldbid, callerCldbid); ok {
+		replyFn(i18n.T(l, "ob.unvouch_ok", safe(gNick)))
+	} else {
+		replyFn(i18n.T(l, "ob.unvouch_none", safe(gNick)))
+	}
+}
+
+// cmdApprove (Admin): direkter Grant an <nick>.
+func (s *Service) cmdApprove(args []string, o config.OnboardConf,
+	l string, replyFn func(string)) {
+	if o.MemberGroup == 0 {
+		replyFn(i18n.T(l, "ob.nogroup"))
+		return
+	}
+	nick := strings.Join(args, " ")
+	if nick == "" {
+		replyFn(i18n.T(l, "ob.vouch_usage"))
+		return
+	}
+	clid, gCldbid, gNick, gSgs, err := s.resolveNick(nick)
+	if err != nil || clid == "" {
+		replyFn(i18n.T(l, "ob.vouch_nosuch", safe(nick)))
+		return
+	}
+	if hasGroup(gSgs, o.MemberGroup) {
+		replyFn(i18n.T(l, "ob.vouch_ismember", safe(gNick)))
+		return
+	}
+	if s.grantMember(clid, gCldbid, gNick) {
+		replyFn(i18n.T(l, "ob.approve_ok", safe(gNick)))
+	} else {
+		replyFn(i18n.T(l, "ob.grant_fail"))
+	}
+}
+
+// cmdMemberkey (Admin): Privilege-Key fuer <nick> → PM an User.
+func (s *Service) cmdMemberkey(callerCldbid string, args []string,
+	o config.OnboardConf, l string, replyFn func(string)) {
+	if o.MemberGroup == 0 {
+		replyFn(i18n.T(l, "ob.nogroup"))
+		return
+	}
+	nick := strings.Join(args, " ")
+	if nick == "" {
+		replyFn(i18n.T(l, "ob.vouch_usage"))
+		return
+	}
+	clid, _, gNick, gSgs, err := s.resolveNick(nick)
+	if err != nil || clid == "" {
+		replyFn(i18n.T(l, "ob.vouch_nosuch", safe(nick)))
+		return
+	}
+	if hasGroup(gSgs, o.MemberGroup) {
+		replyFn(i18n.T(l, "ob.vouch_ismember", safe(gNick)))
+		return
+	}
+	key, err := s.q.PrivilegeKeyAdd(
+		strconv.Itoa(o.MemberGroup), "onboard-key")
+	if err != nil {
+		s.log.Warn("onboard: privilegekeyadd", "err", err)
+		replyFn(i18n.T(l, "ob.grant_fail"))
+		return
+	}
+	s.q.SendPM(clid, i18n.T(l, "ob.memberkey_pm", key))
+	s.log.Info("onboard: memberkey", "to", gNick,
+		"by", callerCldbid)
+	replyFn(i18n.T(l, "ob.memberkey_ok", safe(gNick)))
+}
+
+// cmdVouches (Admin): offene Einladungen (cldbid → Stimmen).
+func (s *Service) cmdVouches(o config.OnboardConf, l string,
+	replyFn func(string)) {
+	exp := time.Duration(o.VouchExpiryDays) * 24 * time.Hour
+	pending := s.st.VouchPending(exp)
+	if len(pending) == 0 {
+		replyFn(i18n.T(l, "ob.vouches_none"))
+		return
+	}
+	for guest, n := range pending {
+		replyFn(i18n.T(l, "ob.vouches_line", guest, n))
+	}
+}
+
+// grantMember: servergroupaddclient + PM + Lobby + Vouch-Aufraeumen.
+func (s *Service) grantMember(clid, cldbid, nick string) bool {
+	o := s.cfg.Snapshot().Onboard
+	sgid := strconv.Itoa(o.MemberGroup)
+	if r := s.q.ServerGroupAddClient(sgid, cldbid); !r.OK {
+		s.log.Warn("onboard: grant fehlgeschlagen",
+			"cldbid", cldbid, "err", r.Message)
+		return false
+	}
+	s.log.Info("onboard: member vergeben",
+		"cldbid", cldbid, "nick", nick, "sgid", sgid)
+	s.q.SendPM(clid, i18n.T(s.lang(), "ob.member_pm"))
+	s.st.VouchClear(cldbid)
+	if o.LobbyChannel != "" {
+		if cid := s.lobbyCid(); cid != "" {
+			s.q.PostToChannel(cid, []string{
+				i18n.T(s.lang(), "ob.lobby_member", safe(nick))})
+		}
+	}
+	return true
+}
+
+// resolveNick: Nickname → clid+cldbid+sgs via clientlist -uid.
+// Nicks sind nicht eindeutig → exakter Match gewinnt, sonst Fehler.
+func (s *Service) resolveNick(nick string) (clid, cldbid,
+	realNick string, sgs []string, err error) {
+	r := s.q.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
+	if !r.OK {
+		return "", "", "", nil, fmt.Errorf("clientlist: %s", r.Message)
+	}
+	var hits []string
+	for _, row := range r.Rows {
+		if row["client_type"] == "1" {
+			continue
+		}
+		if strings.EqualFold(row["client_nickname"], nick) {
+			hits = append(hits, row["clid"])
+		}
+	}
+	if len(hits) != 1 {
+		return "", "", "", nil, fmt.Errorf("treffer: %d", len(hits))
+	}
+	clid = hits[0]
+	cldbid, realNick, sgs = s.q.ClientDBID(clid)
+	return clid, cldbid, realNick, sgs, nil
+}
+
 // sendWelcome baut + schickt die Welcome-PM (Config-Text oder
-// i18n-Default + Regeln + modus-spezifischer Hinweis).
+// i18n-Default + Regeln + !agree-Hinweis).
 func (s *Service) sendWelcome(clid, nick string) {
 	o := s.cfg.Snapshot().Onboard
 	l := s.lang()
@@ -156,22 +396,8 @@ func (s *Service) sendWelcome(clid, nick string) {
 	if o.RulesText != "" {
 		text += "\n" + o.RulesText
 	}
-	switch o.Mode {
-	case "agree":
-		if o.MemberGroup > 0 {
-			text += "\n" + i18n.T(l, "ob.agree_hint")
-		}
-	case "token":
-		if o.MemberGroup > 0 {
-			key, err := s.q.PrivilegeKeyAdd(
-				strconv.Itoa(o.MemberGroup), "onboard "+nick)
-			if err != nil {
-				s.log.Warn("onboard: privilegekeyadd",
-					"err", err)
-				break
-			}
-			text += "\n" + i18n.T(l, "ob.token_hint", key)
-		}
+	if o.Mode == "agree" {
+		text += "\n" + i18n.T(l, "ob.agree_hint")
 	}
 	for _, line := range strings.Split(text, "\n") {
 		s.q.SendPM(clid, line)

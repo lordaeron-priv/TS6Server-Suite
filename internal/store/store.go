@@ -843,6 +843,123 @@ func (s *Store) WelcomedMark(cldbid string) error {
 	return err
 }
 
+// AgreedAt = Zeitpunkt der !agree-Regeln-Akzeptanz (0/ok=false).
+func (s *Store) AgreedAt(cldbid string) (int64, bool) {
+	var ts int64
+	err := s.db.QueryRow(`SELECT agreed FROM welcomed
+		WHERE cldbid=? AND agreed>0`, cldbid).Scan(&ts)
+	if err != nil {
+		return 0, false
+	}
+	return ts, true
+}
+
+// AgreedMark setzt die Regeln-Akzeptanz (legt die welcomed-Zeile
+// bei Bedarf an — !agree kann auch vor Welcome-PM kommen).
+func (s *Store) AgreedMark(cldbid string) error {
+	_, err := s.db.Exec(`INSERT INTO welcomed (cldbid,ts,agreed)
+		VALUES (?,?,?)
+		ON CONFLICT(cldbid) DO UPDATE SET agreed=excluded.agreed`,
+		cldbid, time.Now().Unix(), time.Now().Unix())
+	return err
+}
+
+// ---------- Vouches (Member laden Gaeste ein) ----------
+
+// Vouch = eine Member-Stimme fuer einen Gast.
+type Vouch struct {
+	Member string
+	TS     int64
+}
+
+// VouchAdd registriert eine Stimme (INSERT OR REPLACE erneuert
+// den Timestamp — kein Duplikat moeglich).
+func (s *Store) VouchAdd(guest, member string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO vouches
+		(guest_cldbid,member_cldbid,ts) VALUES (?,?,?)`,
+		guest, member, time.Now().Unix())
+	return err
+}
+
+// VouchRemove zieht eine eigene Stimme zurueck.
+func (s *Store) VouchRemove(guest, member string) (bool, error) {
+	r, err := s.db.Exec(`DELETE FROM vouches
+		WHERE guest_cldbid=? AND member_cldbid=?`, guest, member)
+	if err != nil {
+		return false, err
+	}
+	n, _ := r.RowsAffected()
+	return n > 0, nil
+}
+
+// VouchList = alle (noch gueltigen) Stimmen fuer einen Gast,
+// aelteste zuerst; vorOlder schneidet Abgelaufene weg.
+func (s *Store) VouchList(guest string, expiry time.Duration) []Vouch {
+	cut := time.Now().Add(-expiry).Unix()
+	rows, err := s.db.Query(`SELECT member_cldbid,ts FROM vouches
+		WHERE guest_cldbid=? AND ts>=? ORDER BY ts`, guest, cut)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Vouch
+	for rows.Next() {
+		var v Vouch
+		if rows.Scan(&v.Member, &v.TS) == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// VouchOpenCount = offene Einladungen eines Members
+// (Gueltigkeitsfenster wie VouchList).
+func (s *Store) VouchOpenCount(member string, expiry time.Duration) int {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM vouches
+		WHERE member_cldbid=? AND ts>=?`, member,
+		time.Now().Add(-expiry).Unix()).Scan(&n)
+	return n
+}
+
+// VouchClear loescht alle Stimmen eines Gastes (nach Grant).
+func (s *Store) VouchClear(guest string) error {
+	_, err := s.db.Exec(`DELETE FROM vouches WHERE guest_cldbid=?`,
+		guest)
+	return err
+}
+
+// VouchPending = offene Einladungen: guest → Anzahl Stimmen
+// (Admin-Liste !vouches).
+func (s *Store) VouchPending(expiry time.Duration) map[string]int {
+	rows, err := s.db.Query(`SELECT guest_cldbid,COUNT(*) FROM vouches
+		WHERE ts>=? GROUP BY guest_cldbid`,
+		time.Now().Add(-expiry).Unix())
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var g string
+		var n int
+		if rows.Scan(&g, &n) == nil {
+			out[g] = n
+		}
+	}
+	return out
+}
+
+// VouchPrune entfernt abgelaufene Stimmen (Housekeeping).
+func (s *Store) VouchPrune(age time.Duration) (int64, error) {
+	r, err := s.db.Exec(`DELETE FROM vouches WHERE ts<?`,
+		time.Now().Add(-age).Unix())
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 // WelcomedSet setzt den Welcome-Zeitpunkt explizit (Tests/Migration).
 func (s *Store) WelcomedSet(cldbid string, ts int64) error {
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO welcomed
@@ -996,7 +1113,14 @@ CREATE TABLE IF NOT EXISTS feed_items (
 );
 CREATE TABLE IF NOT EXISTS welcomed (
   cldbid TEXT PRIMARY KEY,
-  ts INTEGER NOT NULL
+  ts INTEGER NOT NULL,
+  agreed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vouches (
+  guest_cldbid TEXT NOT NULL,
+  member_cldbid TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (guest_cldbid, member_cldbid)
 );
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `
@@ -1019,4 +1143,5 @@ var migrations = []string{
 	`ALTER TABLE rsvps ADD COLUMN class TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE events ADD COLUMN softres_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE events ADD COLUMN softres_admin TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE welcomed ADD COLUMN agreed INTEGER NOT NULL DEFAULT 0`,
 }

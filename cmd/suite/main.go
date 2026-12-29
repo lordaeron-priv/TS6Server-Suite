@@ -97,11 +97,16 @@ func main() {
 			if au != nil {
 				au.OnEnter(props)
 			}
+			b.OnEnterHome(props) // Home-Channel-Hinweis (intern rate-limitiert)
 		case "notifyclientleftview":
 			if au != nil {
 				au.OnLeave(props)
 			}
 		case "notifyclientmoved":
+			// Channel-Wechsel INS Home = gleicher Hint-Trigger wie
+			// Server-Join (ctid-Match; moved liefert kein ctype —
+			// Self-Filter + Rate-Limit decken den Rest).
+			b.OnEnterHome(props)
 			// Eigene Moves des Query-Clients (Home-Channel,
 			// PostToChannel) sind Log-Rauschen — filtern.
 			if au != nil && props["clid"] != sess.SelfClid() {

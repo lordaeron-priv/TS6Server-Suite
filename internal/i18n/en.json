@@ -266,5 +266,6 @@
   "au.vouch": "vouch",
   "au.feed": "[b]%s[/b] %s → %s%s",
   "au.line": "%s · %s · %s → %s",
+  "bot.homehint": "Hint: bot commands (!help) in this chat or via PM to %s",
   "au.empty": "No entries."
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
 )
 
@@ -126,5 +127,63 @@ func TestCmdPoll(t *testing.T) {
 		if got := b.cmdPoll(strings.Fields(in), "1"); !strings.HasPrefix(got, "Syntax") {
 			t.Errorf("cmdPoll(%q) = %q; want usage", in, got)
 		}
+	}
+}
+
+// OnEnterHome: Hinweis nur im Home-Channel, rate-limitiert,
+// Query-Clients + eigener clid gefiltert.
+type fakeQ struct {
+	homeCid string
+	self    string
+	sent    []string
+}
+
+func (f *fakeQ) Exec(c *query.Command) query.Result {
+	return query.Result{OK: true}
+}
+func (f *fakeQ) SendPM(clid, msg string) query.Result {
+	return query.Result{OK: true}
+}
+func (f *fakeQ) SendChannel(cid, msg string) query.Result {
+	f.sent = append(f.sent, cid+"|"+msg)
+	return query.Result{OK: true}
+}
+func (f *fakeQ) SelfClid() string { return f.self }
+func (f *fakeQ) CalCid() string   { return "32" }
+func (f *fakeQ) HomeCid() string  { return f.homeCid }
+func (f *fakeQ) ClientDBID(clid string) (string, string, []string, string) {
+	return "", "", nil, "0"
+}
+
+func TestOnEnterHome(t *testing.T) {
+	s, _ := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	defer s.Close()
+	cfg := &config.Config{}
+	cfg.Bot.Lang = "de"
+	cfg.Bot.Name = "TS6Suite"
+	b := New(config.NewRuntime(cfg), s, nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	q := &fakeQ{homeCid: "24", self: "1"}
+	b.q = q
+	enter := func(ctid, clid string) {
+		b.OnEnterHome(map[string]string{
+			"ctid": ctid, "clid": clid, "client_type": "0"})
+	}
+	enter("99", "5") // falscher Channel
+	enter("24", "5") // Treffer
+	enter("24", "6") // rate-limit: unterdrueckt
+	enter("24", "1") // eigener clid
+	if len(q.sent) != 1 {
+		t.Fatalf("sent=%v", q.sent)
+	}
+	if !strings.Contains(q.sent[0], "24|") ||
+		!strings.Contains(q.sent[0], "TS6Suite") {
+		t.Fatalf("hint=%s", q.sent[0])
+	}
+	// Query-Client-Typ wird uebersprungen
+	b.OnEnterHome(map[string]string{
+		"ctid": "24", "clid": "7", "client_type": "1"})
+	if len(q.sent) != 1 {
+		t.Fatalf("query-client geloggt: %v", q.sent)
 	}
 }

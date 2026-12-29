@@ -53,6 +53,9 @@ type Bot struct {
 
 	tokMu  sync.Mutex
 	tokens map[string]loginToken
+
+	hintMu   sync.Mutex
+	lastHint time.Time // letzter Home-Channel-Hinweis (Rate-Limit)
 }
 
 func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
@@ -72,6 +75,32 @@ func (b *Bot) homeName() string {
 		return c.Bot.HomeChannel
 	}
 	return c.Calendar.ChannelName
+}
+
+// homeHintInterval = Mindestabstand zwischen Home-Channel-Hinweisen.
+const homeHintInterval = 4 * time.Hour
+
+// OnEnterHome = notifycliententerview: User betritt den Ruhe-Channel
+// (deckt Server-Join ins Default-Channel UND Channel-Wechsel ab) →
+// Hinweis-Zeile im Chat, wo der User sie tatsaechlich sieht —
+// die Channel-Beschreibung ist im Chat-Modus unsichtbar.
+// Rate-limit: sonst eine Zeile pro Join/Wechsel.
+func (b *Bot) OnEnterHome(props map[string]string) {
+	if props["ctid"] == "" || props["ctid"] != b.q.HomeCid() {
+		return
+	}
+	if props["clid"] == b.q.SelfClid() || props["client_type"] == "1" {
+		return
+	}
+	b.hintMu.Lock()
+	if time.Since(b.lastHint) < homeHintInterval {
+		b.hintMu.Unlock()
+		return
+	}
+	b.lastHint = time.Now()
+	b.hintMu.Unlock()
+	b.q.SendChannel(b.q.HomeCid(), i18n.T(b.lang(), "bot.homehint",
+		b.cfg.Snapshot().Bot.Name))
 }
 
 // RedeemToken loest einen Login-Token ein (Web /auth?t=).

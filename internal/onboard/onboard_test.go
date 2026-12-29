@@ -24,6 +24,7 @@ type fakeQ struct {
 	clients []map[string]string
 	infos   map[string][]string // clid → sgs
 	dbids   map[string]string   // clid → cldbid (sonst "77"+clid)
+	ctypes  map[string]string   // clid → client_type (sonst "0")
 	failSG  bool
 	conAt   time.Time // 0 = "vor 1min connected"
 }
@@ -44,12 +45,16 @@ func (f *fakeQ) PostToChannel(cid string, lines []string) int {
 	}
 	return len(lines)
 }
-func (f *fakeQ) ClientDBID(clid string) (string, string, []string) {
+func (f *fakeQ) ClientDBID(clid string) (string, string, []string, string) {
 	id := "77" + clid
 	if f.dbids[clid] != "" {
 		id = f.dbids[clid]
 	}
-	return id, "Nick-" + clid, f.infos[clid]
+	ct := "0"
+	if c, ok := f.ctypes[clid]; ok {
+		ct = c
+	}
+	return id, "Nick-" + clid, f.infos[clid], ct
 }
 func (f *fakeQ) ServerGroupAddClient(sgid, cldbid string) query.Result {
 	if f.failSG {
@@ -93,7 +98,7 @@ func svc(t *testing.T, mut func(*config.Config)) (*Service, *fakeQ) {
 	}
 	t.Cleanup(func() { st.Close() })
 	q := &fakeQ{infos: map[string][]string{},
-		dbids: map[string]string{}}
+		dbids: map[string]string{}, ctypes: map[string]string{}}
 	return New(rc, st, q, testLog()), q
 }
 
@@ -138,10 +143,7 @@ func TestJoinWelcome(t *testing.T) {
 
 func TestJoinSkipsQueryAndMember(t *testing.T) {
 	s, q := svc(t, nil)
-	q.clients = []map[string]string{
-		{"clid": "5", "client_type": "1"},
-		{"clid": "6", "client_type": "0"},
-	}
+	q.ctypes["5"] = "1" // Query-Client
 	s.OnEnter(joinProps("5"))
 	if len(q.pms) != 0 {
 		t.Fatalf("query-client begruesst: %v", q.pms)
@@ -368,5 +370,45 @@ func TestAgreeNA(t *testing.T) {
 	s.CmdHook("5", "775", "N", nil, "agree", nil, fn)
 	if !strings.Contains((*out)[0], "nicht aktiv") {
 		t.Fatalf("reply=%v", *out)
+	}
+}
+
+// B1-Regression: WelcomedMark darf agreed nicht zuruecksetzen.
+func TestAgreedSurvivesWelcomeMark(t *testing.T) {
+	s, _ := svc(t, nil)
+	s.st.AgreedMark("775")
+	if err := s.st.WelcomedMark("775"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.st.AgreedAt("775"); !ok {
+		t.Fatal("WelcomedMark loeschte agreed")
+	}
+}
+
+// B2-Regression: vouch funktioniert in mode=none (kein agreed-Gate).
+func TestVouchModeNone(t *testing.T) {
+	s, q := svc(t, func(c *config.Config) { c.Onboard.Mode = "none" })
+	q.clients = []map[string]string{
+		{"clid": "5", "client_type": "0",
+			"client_nickname": "Gast"},
+	}
+	fn, out := reply()
+	s.CmdHook("7", "777", "Mem", []string{"12"}, "vouch",
+		[]string{"Gast"}, fn)
+	if len(q.groups) != 1 || q.groups[0] != "12:775" {
+		t.Fatalf("mode none vouch groups=%v reply=%v", q.groups, *out)
+	}
+}
+
+// H1: leere cldbid → keine DB-Writes, Fehler-Reply.
+func TestEmptyCldbidGuard(t *testing.T) {
+	s, _ := svc(t, nil)
+	fn, out := reply()
+	s.CmdHook("5", "", "N", nil, "agree", nil, fn)
+	if !strings.Contains((*out)[0], "aufgelöst") {
+		t.Fatalf("reply=%v", *out)
+	}
+	if _, ok := s.st.AgreedAt(""); ok {
+		t.Fatal("agreed-Zeile mit leerer cldbid geschrieben")
 	}
 }

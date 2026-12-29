@@ -837,9 +837,11 @@ func (s *Store) WelcomedAt(cldbid string) (ts int64, ok bool) {
 }
 
 // WelcomedMark merkt die Welcome-PM als verschickt (jetzt).
+// Upsert statt REPLACE — agreed darf nicht verloren gehen.
 func (s *Store) WelcomedMark(cldbid string) error {
-	_, err := s.db.Exec(`INSERT OR REPLACE INTO welcomed
-		(cldbid,ts) VALUES (?,?)`, cldbid, time.Now().Unix())
+	_, err := s.db.Exec(`INSERT INTO welcomed (cldbid,ts) VALUES (?,?)
+		ON CONFLICT(cldbid) DO UPDATE SET ts=excluded.ts`,
+		cldbid, time.Now().Unix())
 	return err
 }
 
@@ -961,9 +963,11 @@ func (s *Store) VouchPrune(age time.Duration) (int64, error) {
 }
 
 // WelcomedSet setzt den Welcome-Zeitpunkt explizit (Tests/Migration).
+// Upsert statt REPLACE — agreed darf nicht verloren gehen.
 func (s *Store) WelcomedSet(cldbid string, ts int64) error {
-	_, err := s.db.Exec(`INSERT OR REPLACE INTO welcomed
-		(cldbid,ts) VALUES (?,?)`, cldbid, ts)
+	_, err := s.db.Exec(`INSERT INTO welcomed (cldbid,ts) VALUES (?,?)
+		ON CONFLICT(cldbid) DO UPDATE SET ts=excluded.ts`,
+		cldbid, ts)
 	return err
 }
 

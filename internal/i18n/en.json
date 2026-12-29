@@ -235,5 +235,6 @@
   "ob.member_pm": "[b]You were made a member[/b] — welcome!",
   "ob.vouches_none": "No open invites.",
   "ob.vouches_line": "cldbid %s: %d vote(s)",
-  "ob.grant_fail": "Granting failed — please inform an admin."
+  "ob.grant_fail": "Granting failed — please inform an admin.",
+  "ob.noresolve": "Could not resolve your identity — please reconnect."
 }

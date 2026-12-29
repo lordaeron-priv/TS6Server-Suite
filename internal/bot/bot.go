@@ -28,7 +28,7 @@ type QueryAPI interface {
 	SendChannel(cid, msg string) query.Result
 	SelfClid() string
 	CalCid() string
-	ClientDBID(clid string) (cldbid, nick string, sgs []string)
+	ClientDBID(clid string) (cldbid, nick string, sgs []string, ctype string)
 }
 
 // loginToken = Einmal-Token fuer den Web-Login (!kalender-Link).
@@ -114,7 +114,7 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		}
 		replyFn = func(l string) { b.q.SendChannel(cid, l) }
 	}
-	cldbid, nick, sgs := b.q.ClientDBID(clid)
+	cldbid, nick, sgs, _ := b.q.ClientDBID(clid)
 	parts := strings.Fields(msg)
 	cmd := strings.ToLower(strings.TrimPrefix(parts[0], "!"))
 	args := parts[1:]

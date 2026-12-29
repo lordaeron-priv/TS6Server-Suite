@@ -10,6 +10,7 @@ package onboard
 import (
 	"fmt"
 	"log/slog"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ type QueryAPI interface {
 	Exec(c *query.Command) query.Result
 	SendPM(clid, msg string) query.Result
 	PostToChannel(cid string, lines []string) int
-	ClientDBID(clid string) (cldbid, nick string, sgs []string)
+	ClientDBID(clid string) (cldbid, nick string, sgs []string, ctype string)
 	ServerGroupAddClient(sgid, cldbid string) query.Result
 	PrivilegeKeyAdd(sgid, desc string) (string, error)
 	ChannelCid(name string) string
@@ -82,11 +83,10 @@ func (s *Service) OnEnter(props map[string]string) {
 	if clid == "" || clid == s.q.SelfClid() {
 		return
 	}
-	if s.isQueryClient(clid) {
-		return
-	}
-	cldbid, nick, sgs := s.q.ClientDBID(clid)
-	if cldbid == "" {
+	cldbid, nick, sgs, ctype := s.q.ClientDBID(clid)
+	// Query-Clients (raidcal.exe o.ae.) nicht begruessen; bei
+	// clientinfo-Fehler cldbid="" → skip (sicherer Default).
+	if cldbid == "" || ctype == "1" {
 		return
 	}
 	o := s.cfg.Snapshot().Onboard
@@ -122,6 +122,18 @@ func (s *Service) CmdHook(clid, cldbid, nick string, sgs []string,
 	cmd string, args []string, replyFn func(string)) bool {
 	l := s.lang()
 	o := s.cfg.Snapshot().Onboard
+	switch cmd {
+	case "agree", "accept", "vouch", "unvouch", "approve",
+		"memberkey", "vouches", "pending":
+	default:
+		return false
+	}
+	// Aufloesung des Aufrufers fehlgeschlagen → keine DB-Writes
+	// mit leerer cldbid (wuerde agreed/vouches verunreinigen).
+	if cldbid == "" {
+		replyFn(i18n.T(l, "ob.noresolve"))
+		return true
+	}
 	switch cmd {
 	case "agree", "accept":
 		s.cmdAgree(cldbid, sgs, o, l, replyFn)
@@ -208,9 +220,13 @@ func (s *Service) cmdVouch(callerCldbid, callerNick string,
 		replyFn(i18n.T(l, "ob.vouch_ismember", safe(gNick)))
 		return
 	}
-	if _, ok := s.st.AgreedAt(gCldbid); !ok {
-		replyFn(i18n.T(l, "ob.vouch_notagreed", safe(gNick)))
-		return
+	// Regeln-Akzeptanz ist nur im mode=agree Pflicht — in
+	// mode=none existiert der Schritt nicht (Vouch bliebe tot).
+	if o.Mode == "agree" {
+		if _, ok := s.st.AgreedAt(gCldbid); !ok {
+			replyFn(i18n.T(l, "ob.vouch_notagreed", safe(gNick)))
+			return
+		}
 	}
 	for _, v := range s.st.VouchList(gCldbid, exp) {
 		if v.Member == callerCldbid {
@@ -222,7 +238,11 @@ func (s *Service) cmdVouch(callerCldbid, callerNick string,
 		replyFn(i18n.T(l, "ob.vouch_limit", o.VouchMaxOpen))
 		return
 	}
-	s.st.VouchAdd(gCldbid, callerCldbid)
+	if err := s.st.VouchAdd(gCldbid, callerCldbid); err != nil {
+		s.log.Warn("onboard: vouch add", "err", err)
+		replyFn(i18n.T(l, "err.db"))
+		return
+	}
 	votes := s.st.VouchList(gCldbid, exp)
 	if len(votes) >= o.VouchQuorum {
 		if s.grantMember(clid, gCldbid, gNick) {
@@ -320,7 +340,8 @@ func (s *Service) cmdMemberkey(callerCldbid string, args []string,
 	replyFn(i18n.T(l, "ob.memberkey_ok", safe(gNick)))
 }
 
-// cmdVouches (Admin): offene Einladungen (cldbid → Stimmen).
+// cmdVouches (Admin): offene Einladungen, sortiert + mit Nick
+// (Online-User via clientlist, offline → cldbid-Fallback).
 func (s *Service) cmdVouches(o config.OnboardConf, l string,
 	replyFn func(string)) {
 	exp := time.Duration(o.VouchExpiryDays) * 24 * time.Hour
@@ -329,8 +350,26 @@ func (s *Service) cmdVouches(o config.OnboardConf, l string,
 		replyFn(i18n.T(l, "ob.vouches_none"))
 		return
 	}
-	for guest, n := range pending {
-		replyFn(i18n.T(l, "ob.vouches_line", guest, n))
+	nicks := map[string]string{}
+	if r := s.q.Exec((&query.Command{Name: "clientlist"}).F("-uid")); r.OK {
+		for _, row := range r.Rows {
+			if row["client_database_id"] != "" {
+				nicks[row["client_database_id"]] =
+					row["client_nickname"]
+			}
+		}
+	}
+	guests := make([]string, 0, len(pending))
+	for g := range pending {
+		guests = append(guests, g)
+	}
+	sort.Strings(guests)
+	for _, g := range guests {
+		name := nicks[g]
+		if name == "" {
+			name = "cldbid " + g
+		}
+		replyFn(i18n.T(l, "ob.vouches_line", safe(name), pending[g]))
 	}
 }
 
@@ -338,7 +377,10 @@ func (s *Service) cmdVouches(o config.OnboardConf, l string,
 func (s *Service) grantMember(clid, cldbid, nick string) bool {
 	o := s.cfg.Snapshot().Onboard
 	sgid := strconv.Itoa(o.MemberGroup)
-	if r := s.q.ServerGroupAddClient(sgid, cldbid); !r.OK {
+	// 2561 = duplicate entry → schon Member (Race zweier Voucher
+	// oder stale sgs) — idempotent als Erfolg werten.
+	if r := s.q.ServerGroupAddClient(sgid, cldbid); !r.OK &&
+		r.Code != 2561 {
 		s.log.Warn("onboard: grant fehlgeschlagen",
 			"cldbid", cldbid, "err", r.Message)
 		return false
@@ -377,7 +419,7 @@ func (s *Service) resolveNick(nick string) (clid, cldbid,
 		return "", "", "", nil, fmt.Errorf("treffer: %d", len(hits))
 	}
 	clid = hits[0]
-	cldbid, realNick, sgs = s.q.ClientDBID(clid)
+	cldbid, realNick, sgs, _ = s.q.ClientDBID(clid)
 	return clid, cldbid, realNick, sgs, nil
 }
 
@@ -400,24 +442,11 @@ func (s *Service) sendWelcome(clid, nick string) {
 		text += "\n" + i18n.T(l, "ob.agree_hint")
 	}
 	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue // keine leeren PMs (Server lehnt msg="" ab)
+		}
 		s.q.SendPM(clid, line)
 	}
-}
-
-// isQueryClient filtert ServerQuery-/WebQuery-Clients raus
-// (client_type=1; z.B. schuetzt raidcal.exe vor Welcome-PMs) —
-// Joins sind selten, ein clientlist pro enterview ist ok.
-func (s *Service) isQueryClient(clid string) bool {
-	r := s.q.Exec((&query.Command{Name: "clientlist"}).F("-uid"))
-	if !r.OK {
-		return false // im Zweifel willkommen heissen
-	}
-	for _, row := range r.Rows {
-		if row["clid"] == clid {
-			return row["client_type"] == "1"
-		}
-	}
-	return true // clid schon weg → gar nicht begruessen
 }
 
 // lobbyCid loest den Lobby-Channel einmalig auf.

@@ -143,7 +143,7 @@ type FeedConf struct {
 type FeatureSet struct {
 	Calendar bool `yaml:"calendar"` // Default an (leere Sektion = an)
 	Webhooks bool `yaml:"webhooks"` // GitHub/RSS → Channel-Posts
-	Onboard  bool `yaml:"onboard"`  // Welcome-Flow + Auto-Gruppe
+	Onboard  bool `yaml:"onboard"`  // Welcome-Flow + Member-Gate
 	Audit    bool `yaml:"audit"`    // Event-Log + Web-Seite
 	AutoMod  bool `yaml:"automod"`  // Raid-/Flood-Schutz (global)
 }

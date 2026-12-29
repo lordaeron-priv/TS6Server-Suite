@@ -235,5 +235,6 @@
   "ob.member_pm": "[b]Du wurdest als Member aufgenommen[/b] — willkommen!",
   "ob.vouches_none": "Keine offenen Einladungen.",
   "ob.vouches_line": "cldbid %s: %d Stimme(n)",
-  "ob.grant_fail": "Vergabe fehlgeschlagen — bitte Admin informieren."
+  "ob.grant_fail": "Vergabe fehlgeschlagen — bitte Admin informieren.",
+  "ob.noresolve": "Deine Identität konnte nicht aufgelöst werden — bitte reconnecten."
 }

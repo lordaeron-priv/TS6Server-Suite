@@ -301,15 +301,17 @@ func (s *Session) findChannel(cl *query.Client, name string) string {
 	return ""
 }
 
-// ClientDBID loest clid → cldbid + nickname + servergroups auf.
-func (s *Session) ClientDBID(clid string) (cldbid, nick string, sgs []string) {
+// ClientDBID loest clid → cldbid + nickname + servergroups +
+// client_type auf (1 = ServerQuery-/WebQuery-Client).
+func (s *Session) ClientDBID(clid string) (cldbid, nick string,
+	sgs []string, ctype string) {
 	r := s.Exec((&query.Command{Name: "clientinfo"}).P("clid", clid))
 	if !r.OK || len(r.Rows) == 0 {
-		return "", "", nil
+		return "", "", nil, ""
 	}
 	row := r.Rows[0]
 	return row["client_database_id"], row["client_nickname"],
-		splitList(row["client_servergroups"])
+		splitList(row["client_servergroups"]), row["client_type"]
 }
 
 func splitList(s string) []string {

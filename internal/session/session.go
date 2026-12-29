@@ -130,7 +130,10 @@ func (s *Session) connectOnce() error {
 		s.homeCid.Store(cid)
 		if me, _ := s.selfClid.Load().(string); me != "" {
 			if r := cl.Exec((&query.Command{Name: "clientmove"}).
-				P("clid", me).P("cid", cid)); !r.OK {
+				P("clid", me).P("cid", cid)); !r.OK &&
+				r.Message != "already member of channel" {
+				// "already member" = Bot landet eh im Default-Channel —
+				// idempotent, keine Warnung wert.
 				s.log.Warn("clientmove home", "err", r.Message)
 			}
 		}

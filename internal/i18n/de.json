@@ -1,5 +1,5 @@
 {
-  "help": "Befehle per PM an den Bot oder im %s-Channel-Chat: !events | !event <id> | !ja !nein !vll [id] [tank|heal|dps] [klasse] | !rsvp [id] ja|nein|vielleicht [rolle] [klasse] [notiz] | !me | !kalender (Web-Login) | !add | !poll | !audit (Admin) | !help",
+  "help": "Befehle per PM an den Bot oder im %s-Channel-Chat: !events | !event <id> | !ja !nein !vll [id] [tank|heal|dps] [klasse] | !rsvp [id] ja|nein|vielleicht [rolle] [klasse] [notiz] | !me | !kalender (Web-Login) | !add | !poll | !audit | !admin (Admin-Center-Login) | !help",
   "no_events": "Keine kommenden Events.",
   "events_header": "Kommende Events:",
   "event_line": "#%d — %s (%s, %d min) — Zusagen: %d",
@@ -22,6 +22,7 @@
   "reminder": "⏰ Erinnerung: #%d %s startet in %d min (%s)",
   "kalender_pm": "Dein Kalender-Login (10 min gültig): %s",
   "kalender_sent": "Login-Link per PM gesendet.",
+  "admin_pm": "Dein Admin-Login (60 min gültig): %s",
   "web_link": "Kalender: %s",
   "ui.theme": "Theme",
   "ui.lang": "Sprache",

@@ -36,9 +36,12 @@ type QueryAPI interface {
 }
 
 // loginToken = Einmal-Token fuer den Web-Login (!kalender-Link).
+// admin=true → Admin-Session (!admin-Link): kuerzere TTL,
+// Session traegt die echte Identitaet (Audit-Akteure sichtbar).
 type loginToken struct {
 	cldbid, nick string
 	sgs          []string
+	admin        bool
 	expires      time.Time
 }
 
@@ -172,19 +175,20 @@ func (b *Bot) AnnounceEvent(e *store.Event) {
 }
 
 // RedeemToken loest einen Login-Token ein (Web /auth?t=).
+// admin meldet, ob der Token eine Admin-Session erzeugen soll.
 // Einmalig + 10 min TTL. Liefert cldbid+nick+sgs des Users.
 func (b *Bot) RedeemToken(token string) (cldbid, nick string,
-	sgs []string, ok bool) {
+	sgs []string, admin, ok bool) {
 	b.tokMu.Lock()
 	defer b.tokMu.Unlock()
 	now := time.Now()
 	b.sweepExpired(now)
 	lt, found := b.tokens[token]
 	if !found {
-		return "", "", nil, false
+		return "", "", nil, false, false
 	}
 	delete(b.tokens, token)
-	return lt.cldbid, lt.nick, lt.sgs, true
+	return lt.cldbid, lt.nick, lt.sgs, lt.admin, true
 }
 
 // RedeemTokenFor wie RedeemToken, loescht den Token aber nur bei
@@ -287,6 +291,8 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 		pmReply = true
 	case "kalender", "web", "k":
 		reply = b.cmdKalender(clid, cldbid, nick, sgs)
+	case "admin":
+		reply = b.cmdAdmin(clid, cldbid, nick, sgs)
 	case "me":
 		reply = b.cmdMe(cldbid, nick)
 	case "add":
@@ -527,6 +533,58 @@ func (b *Bot) cmdKalender(clid, cldbid, nick string,
 	}
 	b.q.SendPM(clid, i18n.T(b.lang(), "kalender_pm", link))
 	return i18n.T(b.lang(), "kalender_sent")
+}
+
+// adminTokenTTL = Lebensdauer von !admin-Tokens (kuerzer als
+// Kalender-Links — Admin-Sessions sind hochprivilegiert).
+const adminTokenTTL = time.Hour
+
+// cmdAdmin: Einmal-Admin-Token → /admin-Link per PM. Gate:
+// calendar.admins ODER Mitglied der TS-Gruppe "Server Admin".
+// Die Session traegt Identitaet+admin → Audit-Akteure real.
+func (b *Bot) cmdAdmin(clid, cldbid, nick string,
+	sgs []string) string {
+	cfg := b.cfg.Snapshot()
+	if !cfg.IsAdmin(cldbid, sgs) && !b.isServerAdmin(sgs) {
+		return i18n.T(b.lang(), "admin_only")
+	}
+	buf := make([]byte, 16)
+	rand.Read(buf)
+	token := fmt.Sprintf("%x", buf)
+	b.tokMu.Lock()
+	b.tokens[token] = loginToken{cldbid: cldbid, nick: nick,
+		sgs: sgs, admin: true,
+		expires: time.Now().Add(adminTokenTTL)}
+	b.tokMu.Unlock()
+	link := token
+	if pub := cfg.Web.PublicURL; pub != "" {
+		link = strings.TrimSuffix(pub, "/") + "/auth?t=" + token
+	}
+	b.q.SendPM(clid, i18n.T(b.lang(), "admin_pm", link))
+	return i18n.T(b.lang(), "kalender_sent")
+}
+
+// isServerAdmin = Mitglied der TS-Servergruppe "Server Admin"
+// (servergrouplist → sgid → Abgleich gegen die sgs des Callers).
+func (b *Bot) isServerAdmin(sgs []string) bool {
+	sgid := ""
+	if r := b.q.Exec(query.Raw("servergrouplist")); r.OK {
+		for _, row := range r.Rows {
+			if strings.EqualFold(row["name"], "server admin") {
+				sgid = row["sgid"]
+				break
+			}
+		}
+	}
+	if sgid == "" {
+		return false
+	}
+	for _, g := range sgs {
+		if g == sgid {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *Bot) cmdMe(cldbid, nick string) string {

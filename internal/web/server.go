@@ -45,7 +45,8 @@ var content embed.FS
 // TokenRedeemer = Fassade zum Bot (Einmal-Tokens aus !kalender +
 // PM-Versand an cldbids fuer Standby-Nachrueck-Infos).
 type TokenRedeemer interface {
-	RedeemToken(token string) (cldbid, nick string, sgs []string, ok bool)
+	RedeemToken(token string) (cldbid, nick string, sgs []string,
+		admin, ok bool)
 	// RedeemTokenFor = Token+Nick-Login (Formular): der Token wird
 	// nur bei Nick-Match verbraucht.
 	RedeemTokenFor(token, nick string) (cldbid, realNick string,
@@ -547,12 +548,12 @@ func (s *Server) gateAdmin(next http.HandlerFunc) http.HandlerFunc {
 // einem Bot-Link (Reminder-PM): einl loggen + RSVP in einem Klick.
 func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	cldbid, nick, sgs, ok := s.bot.RedeemToken(q.Get("t"))
+	cldbid, nick, sgs, adm, ok := s.bot.RedeemToken(q.Get("t"))
 	if !ok {
 		s.err(w, r, "err.token", http.StatusForbidden)
 		return
 	}
-	se := session{cldbid: cldbid, nick: nick, sgs: sgs}
+	se := session{cldbid: cldbid, nick: nick, sgs: sgs, admin: adm}
 	s.newSession(w, se)
 	if eid, _ := strconv.ParseInt(q.Get("e"), 10, 64); eid > 0 {
 		a := q.Get("a")
@@ -562,6 +563,10 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/e/"+strconv.FormatInt(eid, 10),
 			http.StatusSeeOther)
+		return
+	}
+	if adm {
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

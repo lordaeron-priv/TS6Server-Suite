@@ -21,8 +21,9 @@ import (
 
 type testBot struct{}
 
-func (testBot) RedeemToken(string) (string, string, []string, bool) {
-	return "", "", nil, false
+func (testBot) RedeemToken(string) (string, string, []string,
+	bool, bool) {
+	return "", "", nil, false, false
 }
 func (testBot) RedeemTokenFor(string, string) (string, string,
 	[]string, bool) {
@@ -34,11 +35,12 @@ func (testBot) AnnounceEvent(*store.Event) {}
 // tokBot loest genau den Token "good" ein (Action-Link-Tests).
 type tokBot struct{ testBot }
 
-func (tokBot) RedeemToken(t string) (string, string, []string, bool) {
+func (tokBot) RedeemToken(t string) (string, string, []string,
+	bool, bool) {
 	if t == "good" {
-		return "9", "Gandalf", []string{"7"}, true
+		return "9", "Gandalf", []string{"7"}, false, true
 	}
-	return "", "", nil, false
+	return "", "", nil, false, false
 }
 
 // fakeGate = CommunityGate-Fassade (zeichnet approve/memberkey auf).

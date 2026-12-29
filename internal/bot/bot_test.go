@@ -137,12 +137,18 @@ type fakeQ struct {
 	calCid  string
 	self    string
 	sent    []string
+	pms     []string     // PM-Capture (clid|msg)
+	exec    query.Result // optionale vorgegebene Exec-Antwort
 }
 
 func (f *fakeQ) Exec(c *query.Command) query.Result {
+	if f.exec.OK {
+		return f.exec
+	}
 	return query.Result{OK: true}
 }
 func (f *fakeQ) SendPM(clid, msg string) query.Result {
+	f.pms = append(f.pms, clid+"|"+msg)
 	return query.Result{OK: true}
 }
 func (f *fakeQ) SendChannel(cid, msg string) query.Result {
@@ -237,12 +243,55 @@ func TestActionLinks(t *testing.T) {
 	// gemintete Tokens einloesbar, mit sgs
 	tok := strings.TrimPrefix(links["yes"],
 		"https://x.test/auth?e=42&a=yes&t=")
-	c, n, sgs, ok := b.RedeemToken(tok)
-	if !ok || c != "5" || n != "N" || len(sgs) != 1 || sgs[0] != "7" {
-		t.Fatalf("redeem: %v %q %q %v", ok, c, n, sgs)
+	c, n, sgs, adm, ok := b.RedeemToken(tok)
+	if !ok || c != "5" || n != "N" || adm || len(sgs) != 1 ||
+		sgs[0] != "7" {
+		t.Fatalf("redeem: %v %q %q %v %v", ok, c, n, sgs, adm)
 	}
 	if got := b.ActionLinks("", "N", nil, 42); got != nil {
 		t.Fatalf("leere cldbid: %v", got)
+	}
+}
+
+// cmdAdmin: Gate = calendar.admins ODER Server-Admin-Gruppe →
+// Admin-Token per PM (admin-Flag, 1h TTL); andere → abgelehnt.
+func TestCmdAdmin(t *testing.T) {
+	s, _ := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	defer s.Close()
+	cfg := &config.Config{}
+	cfg.Bot.Lang = "de"
+	cfg.Web.PublicURL = "https://x.test"
+	rt := config.NewRuntime(cfg)
+	b := New(rt, s, nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	q := &fakeQ{exec: query.Result{OK: true,
+		Rows: []map[string]string{{"sgid": "6", "name": "Server Admin"}}}}
+	b.q = q
+
+	// Weder calendar.admin noch Server-Admin → keine PM.
+	if r := b.cmdAdmin("3", "9", "N", []string{"7"}); r == "" ||
+		len(q.pms) != 0 {
+		t.Fatalf("unberechtigt: reply=%q pms=%v", r, q.pms)
+	}
+
+	// Server-Admin-SG → Token + Link per PM.
+	b.cmdAdmin("3", "9", "N", []string{"6"})
+	if len(q.pms) != 1 || !strings.Contains(q.pms[0], "/auth?t=") {
+		t.Fatalf("admin-pm=%v", q.pms)
+	}
+	tok := q.pms[0][strings.LastIndex(q.pms[0], "t=")+2:]
+	c, n, sgs, adm, ok := b.RedeemToken(tok)
+	if !ok || !adm || c != "9" || n != "N" {
+		t.Fatalf("admin-redeem: %v %v %q %q", ok, adm, c, n)
+	}
+	_ = sgs
+
+	// calendar.admins reicht ebenfalls (keine SG-Mitgliedschaft).
+	rt.ApplySetting("calendar.admins", "9")
+	q.pms = nil
+	b.cmdAdmin("3", "9", "N", []string{"7"})
+	if len(q.pms) != 1 {
+		t.Fatalf("calendar.admin-pm=%v", q.pms)
 	}
 }
 

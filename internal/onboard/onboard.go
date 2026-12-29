@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/query"
@@ -45,6 +46,9 @@ type Service struct {
 	log    *slog.Logger
 	lcid   string // lazy aufgeloeste Lobby-Channel-cid
 	lcidMu sync.Mutex
+	// Audit = optionale Senke (features.audit) fuer member-Grants
+	// + Vouch-Aktivitaet — nil = nicht loggen.
+	Audit *audit.Service
 }
 
 func New(cfg *config.Runtime, st *store.Store, q QueryAPI,
@@ -146,13 +150,13 @@ func (s *Service) CmdHook(clid, cldbid, nick string, sgs []string,
 			replyFn(i18n.T(l, "admin_only"))
 			return true
 		}
-		s.cmdApprove(args, o, l, replyFn)
+		s.cmdApprove(cldbid, nick, args, o, l, replyFn)
 	case "memberkey":
 		if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
 			replyFn(i18n.T(l, "admin_only"))
 			return true
 		}
-		s.cmdMemberkey(cldbid, args, o, l, replyFn)
+		s.cmdMemberkey(cldbid, nick, args, o, l, replyFn)
 	case "vouches", "pending":
 		if !s.cfg.Snapshot().IsAdmin(cldbid, sgs) {
 			replyFn(i18n.T(l, "admin_only"))
@@ -245,7 +249,8 @@ func (s *Service) cmdVouch(callerCldbid, callerNick string,
 	}
 	votes := s.st.VouchList(gCldbid, exp)
 	if len(votes) >= o.VouchQuorum {
-		if s.grantMember(clid, gCldbid, gNick) {
+		if s.grantMember(clid, gCldbid, gNick, "vouch",
+			callerCldbid, callerNick) {
 			replyFn(i18n.T(l, "ob.vouch_granted", safe(gNick)))
 		} else {
 			replyFn(i18n.T(l, "ob.grant_fail"))
@@ -254,6 +259,8 @@ func (s *Service) cmdVouch(callerCldbid, callerNick string,
 	}
 	s.q.SendPM(clid, i18n.T(l, "ob.vouch_guest",
 		safe(callerNick), len(votes), o.VouchQuorum))
+	s.auditLog(audit.Vouch, callerCldbid, callerNick, gCldbid,
+		gNick, fmt.Sprintf("%d/%d", len(votes), o.VouchQuorum))
 	replyFn(i18n.T(l, "ob.vouch_ok",
 		safe(gNick), len(votes), o.VouchQuorum))
 }
@@ -279,8 +286,9 @@ func (s *Service) cmdUnvouch(callerCldbid string, args []string,
 }
 
 // cmdApprove (Admin): direkter Grant an <nick>.
-func (s *Service) cmdApprove(args []string, o config.OnboardConf,
-	l string, replyFn func(string)) {
+func (s *Service) cmdApprove(callerCldbid, callerNick string,
+	args []string, o config.OnboardConf, l string,
+	replyFn func(string)) {
 	if o.MemberGroup == 0 {
 		replyFn(i18n.T(l, "ob.nogroup"))
 		return
@@ -299,7 +307,8 @@ func (s *Service) cmdApprove(args []string, o config.OnboardConf,
 		replyFn(i18n.T(l, "ob.vouch_ismember", safe(gNick)))
 		return
 	}
-	if s.grantMember(clid, gCldbid, gNick) {
+	if s.grantMember(clid, gCldbid, gNick, "approve",
+		callerCldbid, callerNick) {
 		replyFn(i18n.T(l, "ob.approve_ok", safe(gNick)))
 	} else {
 		replyFn(i18n.T(l, "ob.grant_fail"))
@@ -307,8 +316,9 @@ func (s *Service) cmdApprove(args []string, o config.OnboardConf,
 }
 
 // cmdMemberkey (Admin): Privilege-Key fuer <nick> → PM an User.
-func (s *Service) cmdMemberkey(callerCldbid string, args []string,
-	o config.OnboardConf, l string, replyFn func(string)) {
+func (s *Service) cmdMemberkey(callerCldbid, callerNick string,
+	args []string, o config.OnboardConf, l string,
+	replyFn func(string)) {
 	if o.MemberGroup == 0 {
 		replyFn(i18n.T(l, "ob.nogroup"))
 		return
@@ -337,6 +347,8 @@ func (s *Service) cmdMemberkey(callerCldbid string, args []string,
 	s.q.SendPM(clid, i18n.T(l, "ob.memberkey_pm", key))
 	s.log.Info("onboard: memberkey", "to", gNick,
 		"by", callerCldbid)
+	s.auditLog(audit.MemberKey, callerCldbid, callerNick, "",
+		gNick, "")
 	replyFn(i18n.T(l, "ob.memberkey_ok", safe(gNick)))
 }
 
@@ -373,8 +385,10 @@ func (s *Service) cmdVouches(o config.OnboardConf, l string,
 	}
 }
 
-// grantMember: servergroupaddclient + PM + Lobby + Vouch-Aufraeumen.
-func (s *Service) grantMember(clid, cldbid, nick string) bool {
+// grantMember: servergroupaddclient + PM + Lobby + Vouch-
+// Aufraeumen. via = Audit-Detail; actor* = Ausloeser (Audit).
+func (s *Service) grantMember(clid, cldbid, nick, via,
+	actorCldbid, actorNick string) bool {
 	o := s.cfg.Snapshot().Onboard
 	sgid := strconv.Itoa(o.MemberGroup)
 	// 2561 = duplicate entry → schon Member (Race zweier Voucher
@@ -387,6 +401,7 @@ func (s *Service) grantMember(clid, cldbid, nick string) bool {
 	}
 	s.log.Info("onboard: member vergeben",
 		"cldbid", cldbid, "nick", nick, "sgid", sgid)
+	s.auditLog(audit.Grant, actorCldbid, actorNick, cldbid, nick, via)
 	s.q.SendPM(clid, i18n.T(s.lang(), "ob.member_pm"))
 	s.st.VouchClear(cldbid)
 	if o.LobbyChannel != "" {
@@ -461,6 +476,14 @@ func (s *Service) lobbyCid() string {
 		}
 	}
 	return s.lcid
+}
+
+// auditLog schreibt Suite-Aktionen ins Audit-Log (nil-sicher —
+// ohne features.audit tut es nichts).
+func (s *Service) auditLog(kind, aC, aN, tC, tN, detail string) {
+	if s.Audit != nil {
+		s.Audit.Log(kind, aC, aN, tC, tN, detail)
+	}
 }
 
 // hasGroup: ist sgid in der Servergruppen-Liste?

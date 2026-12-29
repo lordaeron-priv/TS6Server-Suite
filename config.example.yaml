@@ -72,6 +72,13 @@ onboard:
   cooldown_h: 24                 # min hours between welcome PMs
                                  # per user (rejoin spam guard)
 
+# Audit log (features.audit must be true): append-only event log —
+# joins/leaves/kicks/bans/moves, channel create/edit/delete,
+# server edits + suite-internal member grants. Visible at /audit
+# (admin sessions only), searchable + CSV/JSON export.
+audit:
+  retention_days: 180            # entries older than N days are purged
+
 calendar:
   channel_name: "📅 Kalender"    # display channel ("" = off)
   channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"

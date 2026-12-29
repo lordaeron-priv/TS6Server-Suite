@@ -962,6 +962,79 @@ func (s *Store) VouchPrune(age time.Duration) (int64, error) {
 	return r.RowsAffected()
 }
 
+// ---------- Audit (Event-Log) ----------
+
+// AuditEvent = eine Zeile des Audit-Logs.
+type AuditEvent struct {
+	ID         int64
+	TS         int64
+	Kind       string // join|leave|timeout|kick_channel|kick|ban|move|chan_*|serveredit|grant|memberkey|vouch
+	ActorCldbid string
+	ActorNick  string
+	TargetCldbid string
+	TargetNick string
+	Detail     string
+}
+
+// AuditAdd haengt einen Eintrag an das Audit-Log (append-only).
+// Auch Suite-interne Aktionen (member-Grants) landen hier.
+func (s *Store) AuditAdd(kind, actorCldbid, actorNick,
+	targetCldbid, targetNick, detail string) error {
+	_, err := s.db.Exec(`INSERT INTO audit_events
+		(ts,kind,actor_cldbid,actor_nick,target_cldbid,target_nick,detail)
+		VALUES (?,?,?,?,?,?,?)`, time.Now().Unix(), kind,
+		actorCldbid, actorNick, targetCldbid, targetNick, detail)
+	return err
+}
+
+// AuditList = letzte Eintraege, neueste zuerst. kind="" = alle,
+// q = Substring ueber Nicks+Detail (case-insensitive LIKE).
+func (s *Store) AuditList(kind, q string, limit, offset int) []AuditEvent {
+	where := ` WHERE 1=1`
+	args := []any{}
+	if kind != "" {
+		where += ` AND kind=?`
+		args = append(args, kind)
+	}
+	if q != "" {
+		where += ` AND (actor_nick LIKE ? OR target_nick LIKE ?
+			OR detail LIKE ?)`
+		like := "%" + q + "%"
+		args = append(args, like, like, like)
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := s.db.Query(`SELECT id,ts,kind,actor_cldbid,actor_nick,
+		target_cldbid,target_nick,detail FROM audit_events`+where+
+		` ORDER BY id DESC LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []AuditEvent
+	for rows.Next() {
+		var e AuditEvent
+		if rows.Scan(&e.ID, &e.TS, &e.Kind, &e.ActorCldbid,
+			&e.ActorNick, &e.TargetCldbid, &e.TargetNick,
+			&e.Detail) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// AuditPrune entfernt Eintraege aelter als <age> (Retention).
+func (s *Store) AuditPrune(age time.Duration) (int64, error) {
+	r, err := s.db.Exec(`DELETE FROM audit_events WHERE ts<?`,
+		time.Now().Add(-age).Unix())
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 // WelcomedSet setzt den Welcome-Zeitpunkt explizit (Tests/Migration).
 // Upsert statt REPLACE — agreed darf nicht verloren gehen.
 func (s *Store) WelcomedSet(cldbid string, ts int64) error {
@@ -1126,6 +1199,18 @@ CREATE TABLE IF NOT EXISTS vouches (
   ts INTEGER NOT NULL,
   PRIMARY KEY (guest_cldbid, member_cldbid)
 );
+CREATE TABLE IF NOT EXISTS audit_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  actor_cldbid TEXT NOT NULL DEFAULT '',
+  actor_nick TEXT NOT NULL DEFAULT '',
+  target_cldbid TEXT NOT NULL DEFAULT '',
+  target_nick TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(ts);
+CREATE INDEX IF NOT EXISTS idx_audit_kind ON audit_events(kind);
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `
 

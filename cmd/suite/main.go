@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/bot"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/hooks"
@@ -54,10 +55,18 @@ func main() {
 	sy := syncui.New(rc, st, sess, log)
 	b := bot.New(rc, st, sess, log)
 
-	// Onboard-Modul: Welcome-PM beim Join + !agree → Member-Gruppe.
+	// Audit-Modul: append-only Event-Log (server/channel-Notifies
+	// + Suite-interne Grants) → /audit-Seite (adminOnly).
+	var au *audit.Service
+	if cfg.Features.Audit {
+		au = audit.New(rc, st, log, sess.ConnectedAt)
+	}
+
+	// Onboard-Modul: Welcome-PM beim Join + !agree → Member-Gate.
 	var ob *onboard.Service
 	if cfg.Features.Onboard {
 		ob = onboard.New(rc, st, sess, log)
+		ob.Audit = au // nil wenn audit aus — auditLog ist nil-safe
 		b.CmdHook = ob.CmdHook
 	}
 
@@ -68,6 +77,25 @@ func main() {
 		case "notifycliententerview":
 			if ob != nil {
 				ob.OnEnter(props)
+			}
+			if au != nil {
+				au.OnEnter(props)
+			}
+		case "notifyclientleftview":
+			if au != nil {
+				au.OnLeave(props)
+			}
+		case "notifyclientmoved":
+			if au != nil {
+				au.OnMoved(props)
+			}
+		case "notifyserveredited":
+			if au != nil {
+				au.OnServerEdit(props)
+			}
+		default:
+			if au != nil {
+				au.OnChannel(name, props)
 			}
 		}
 	}

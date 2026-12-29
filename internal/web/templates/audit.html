@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Tr "ui.au.h"}} — {{.Tr "ui.brand"}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
+{{if .ThemeCSS2}}<link rel="stylesheet" href="{{.ThemeCSS2}}">{{end}}
+<script src="/static/localtime.js" defer></script>
+</head>
+<body class="{{.Theme}}">
+<header{{if .Banner}} style="background-image:url({{.Banner}});background-size:cover;background-position:center 30%"{{end}}><h1>{{.Tr "ui.au.h"}}</h1><nav><a class="btn dim" href="/">{{.Tr "ui.cal"}}</a><details class="thememenu"><summary class="btn dim">{{.Tr "ui.theme"}}</summary><div>{{range $i, $t := .Themes}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}}<a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}</div></details><details class="thememenu"><summary class="btn dim">{{.Tr "ui.lang"}}</summary><div>{{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}}{{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}}<a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</div></details>{{if .IsAdmin}}<a class="btn dim" href="/admin">{{.Tr "ui.admin"}}</a>{{end}}</nav></header>
+<main>
+<form method="get" action="/audit" class="editform">
+<div class="panel">
+  <label>{{.Tr "ui.au.kind"}} <select name="kind">
+    <option value="">{{.Tr "ui.au.all"}}</option>
+    {{range .Kinds}}<option value="{{.}}"
+      {{if eq . $.Kind}}selected{{end}}>{{$.Tr (print "au." .)}}</option>{{end}}
+  </select></label>
+  <label>{{.Tr "ui.au.q"}} <input name="q" value="{{.Q}}"></label>
+  <button type="submit" class="btn">{{.Tr "ui.au.filter"}}</button>
+  <a class="btn dim" href="/audit?kind={{.Kind}}&q={{.Q}}&fmt=csv">CSV</a>
+  <a class="btn dim" href="/audit?kind={{.Kind}}&q={{.Q}}&fmt=json">JSON</a>
+</div>
+</form>
+{{if .Rows}}
+<table><thead><tr><th>{{.Tr "ui.au.ts"}}</th><th>{{.Tr "ui.au.kind"}}</th>
+  <th>{{.Tr "ui.au.actor"}}</th><th>{{.Tr "ui.au.target"}}</th>
+  <th>{{.Tr "ui.au.detail"}}</th></tr></thead>
+<tbody>{{range .Rows}}
+<tr><td class="mono">{{.TS}}</td><td>{{$.Tr (print "au." .Kind)}}</td>
+  <td>{{.Actor}}</td><td>{{.Target}}</td><td>{{.Detail}}</td></tr>
+{{end}}</tbody></table>
+<div class="panel">
+{{if gt .Page 0}}<a class="btn dim" href="/audit?kind={{.Kind}}&q={{.Q}}&p={{sub .Page 1}}">← {{.Tr "ui.au.prev"}}</a>{{end}}
+{{if .More}}<a class="btn dim" href="/audit?kind={{.Kind}}&q={{.Q}}&p={{add .Page 1}}">{{.Tr "ui.au.next"}} →</a>{{end}}
+</div>
+{{else}}<p class="empty">{{.Tr "ui.au.empty"}}</p>{{end}}
+</main>
+<footer class="themes">{{.Tr "ui.theme"}}: {{range $i, $t := .Themes}}{{if $i}} · {{end}}{{if eq $t $.Theme}}<b>{{$t}}</b>{{else}}<a href="/theme?t={{$t}}">{{$t}}</a>{{end}}{{end}}{{if .ThemeSelf}} · <a href="/theme?t=default">{{.Tr "ui.std"}}</a>{{end}}<br>{{.Tr "ui.lang"}}: {{if eq .Lang "de"}}<b>Deutsch</b>{{else}}<a href="/lang?l=de">Deutsch</a>{{end}} · {{if eq .Lang "en"}}<b>English</b>{{else}}<a href="/lang?l=en">English</a>{{end}}{{if .LangSelf}} · <a href="/lang?l=default">{{.Tr "ui.std"}}</a>{{end}}</footer>
+</body>
+</html>

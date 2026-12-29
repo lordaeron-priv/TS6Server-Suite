@@ -97,7 +97,16 @@ type Config struct {
 	// !vouch (Member laden ein, Quorum) | !approve | !memberkey.
 	Onboard OnboardConf `yaml:"onboard"`
 
+	// Audit (features.audit): append-only Event-Log → /audit.
+	Audit AuditConf `yaml:"audit"`
+
 	Features FeatureSet `yaml:"features"`
+}
+
+// AuditConf = Event-Log-Konfiguration.
+type AuditConf struct {
+	// Aufbewahrung in Tagen (0 → Default 180)
+	RetentionDays int `yaml:"retention_days"`
 }
 
 // OnboardConf = Welcome-/Member-Gate-Konfiguration.
@@ -144,7 +153,7 @@ type FeatureSet struct {
 	Calendar bool `yaml:"calendar"` // Default an (leere Sektion = an)
 	Webhooks bool `yaml:"webhooks"` // GitHub/RSS → Channel-Posts
 	Onboard  bool `yaml:"onboard"`  // Welcome-Flow + Member-Gate
-	Audit    bool `yaml:"audit"`    // Event-Log + Web-Seite
+	Audit    bool `yaml:"audit"`    // Event-Log + /audit-Seite
 	AutoMod  bool `yaml:"automod"`  // Raid-/Flood-Schutz (global)
 }
 
@@ -514,6 +523,9 @@ func Load(path string) (*Config, error) {
 	}
 	if c.Onboard.VouchExpiryDays <= 0 {
 		c.Onboard.VouchExpiryDays = 7
+	}
+	if c.Audit.RetentionDays <= 0 {
+		c.Audit.RetentionDays = 180
 	}
 	if c.Features.Onboard {
 		switch c.Onboard.Mode {

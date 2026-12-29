@@ -1,0 +1,203 @@
+// Package audit = append-only Event-Log des Servers: Join/Leave/
+// Kick/Ban/Move + Channel-Events aus den servernotify-Stroemen,
+// dazu Suite-interne Aktionen (member-Grants via onboard).
+// Anzeige: /audit im Web-UI (Admin-Gate) + CSV/JSON-Export.
+// Aktiv ueber features.audit.
+//
+// leftview/moved-Notifies liefern je nach Server-Version keine
+// Nick/cldbid des Targets → kleiner Identitaets-Cache aus den
+// enterview-Props (gebunden an Online-User, also O(user)).
+package audit
+
+import (
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
+)
+
+// Service sammelt Notify-Events in die audit_events-Tabelle.
+type Service struct {
+	cfg *config.Runtime
+	st  *store.Store
+	log *slog.Logger
+	// connectedAt = Session-Connect-Zeitpunkt — Filter fuer den
+	// enterview-Snapshot-Burst nach servernotifyregister (gleiche
+	// Semantik wie onboard.connectGrace).
+	connectedAt func() time.Time
+	mu          sync.Mutex
+	// seen: clid → Identitaet (enterview), leert bei leftview.
+	seen map[string]ident
+}
+
+type ident struct {
+	cldbid, nick, ctype string
+}
+
+// Kind-Konstanten (DB + i18n-Namespace "au.<kind>").
+const (
+	Join        = "join"
+	Leave       = "leave"
+	Timeout     = "timeout"
+	KickChannel = "kick_channel"
+	Kick        = "kick"
+	Ban         = "ban"
+	Move        = "move"
+	ChanCreate  = "chan_create"
+	ChanEdit    = "chan_edit"
+	ChanDelete  = "chan_delete"
+	ChanMove    = "chan_move"
+	ServerEdit  = "serveredit"
+	Grant       = "grant"
+	MemberKey   = "memberkey"
+	Vouch       = "vouch"
+)
+
+// Kinds = alle bekannten kinds (Filter-Dropdown der Web-Seite).
+var Kinds = []string{Join, Leave, Timeout, KickChannel, Kick, Ban,
+	Move, ChanCreate, ChanEdit, ChanDelete, ChanMove, ServerEdit,
+	Grant, MemberKey, Vouch}
+
+func New(cfg *config.Runtime, st *store.Store,
+	log *slog.Logger, connectedAt func() time.Time) *Service {
+	s := &Service{cfg: cfg, st: st, log: log,
+		connectedAt: connectedAt, seen: map[string]ident{}}
+	if d := cfg.Snapshot().Audit.RetentionDays; d > 0 {
+		if n, err := st.AuditPrune(time.Duration(d) *
+			24 * time.Hour); err == nil && n > 0 {
+			log.Info("audit gepurged", "rows", n)
+		}
+	}
+	return s
+}
+
+// Log = Suite-interne Aktionen ins Log (onboard-Grants o.ae.).
+func (s *Service) Log(kind, actorCldbid, actorNick,
+	targetCldbid, targetNick, detail string) {
+	if err := s.st.AuditAdd(kind, actorCldbid, actorNick,
+		targetCldbid, targetNick, detail); err != nil {
+		s.log.Warn("audit: add", "err", err)
+	}
+}
+
+// ---------- Notify-Handler (laufen in dispatchNotify-Goroutine) ----------
+
+// connectGrace = Fenster nach Session-Connect, in dem enterviews
+// der View-Fill-Snapshot sind (alle bereits-online User "joinen").
+const connectGrace = 3 * time.Second
+
+// OnEnter = notifycliententerview: User joined.
+func (s *Service) OnEnter(props map[string]string) {
+	clid := props["clid"]
+	id := ident{cldbid: props["client_database_id"],
+		nick: props["client_nickname"], ctype: props["client_type"]}
+	if clid != "" {
+		s.mu.Lock()
+		s.seen[clid] = id
+		s.mu.Unlock()
+	}
+	// Query-Clients (raidcal.exe o.ae.) sind Log-Rauschen.
+	if id.ctype == "1" {
+		return
+	}
+	// Burst-Filter: im Grace-Fenster nur den Cache fuellen, nicht
+	// loggen — sonst "joint" bei jedem Suite-Restart der ganze Server.
+	if s.connectedAt != nil {
+		if t := s.connectedAt(); !t.IsZero() &&
+			time.Since(t) < connectGrace {
+			return
+		}
+	}
+	s.Log(Join, "", "", id.cldbid, id.nick, "")
+}
+
+// OnLeave = notifyclientleftview: reasonid unterscheidet
+// quit/timeout/kick-channel/kick-server/ban; invoker* = Aktor.
+func (s *Service) OnLeave(props map[string]string) {
+	clid := props["clid"]
+	s.mu.Lock()
+	id := s.seen[clid]
+	delete(s.seen, clid)
+	s.mu.Unlock()
+	// Props duerfen zusaetzliche Felder liefern (dann gewinnen sie).
+	if v := props["client_database_id"]; v != "" {
+		id.cldbid = v
+	}
+	if v := props["client_nickname"]; v != "" {
+		id.nick = v
+	}
+	if v := props["client_type"]; v != "" {
+		id.ctype = v
+	}
+	if id.ctype == "1" {
+		return
+	}
+	kind := Leave
+	switch props["reasonid"] {
+	case "3":
+		kind = Timeout
+	case "4":
+		kind = KickChannel
+	case "5":
+		kind = Kick
+	case "6":
+		kind = Ban
+	case "8":
+		kind = Leave
+	}
+	detail := props["reasonmsg"]
+	if bt := props["bantime"]; bt != "" {
+		if detail != "" {
+			detail += " "
+		}
+		detail += "bantime=" + bt
+	}
+	s.Log(kind, props["invokercldbid"], props["invokername"],
+		id.cldbid, id.nick, detail)
+}
+
+// OnMoved = notifyclientmoved: freiwillig ODER forced (invoker*).
+func (s *Service) OnMoved(props map[string]string) {
+	clid := props["clid"]
+	s.mu.Lock()
+	id := s.seen[clid]
+	s.mu.Unlock()
+	if v := props["client_database_id"]; v != "" {
+		id.cldbid = v
+	}
+	if v := props["client_nickname"]; v != "" {
+		id.nick = v
+	}
+	if id.ctype == "1" {
+		return
+	}
+	s.Log(Move, props["invokercldbid"], props["invokername"],
+		id.cldbid, id.nick, "ctid="+props["ctid"])
+}
+
+// OnChannel = notifychannelcreated/edited/deleted/moved.
+func (s *Service) OnChannel(name string, props map[string]string) {
+	var kind string
+	switch name {
+	case "notifychannelcreated":
+		kind = ChanCreate
+	case "notifychanneledited":
+		kind = ChanEdit
+	case "notifychanneldeleted":
+		kind = ChanDelete
+	case "notifychannelmoved":
+		kind = ChanMove
+	default:
+		return
+	}
+	s.Log(kind, props["invokercldbid"], props["invokername"], "",
+		props["channel_name"], "cid="+props["cid"])
+}
+
+// OnServerEdit = notifyserveredited.
+func (s *Service) OnServerEdit(props map[string]string) {
+	s.Log(ServerEdit, props["invokercldbid"], props["invokername"],
+		"", props["virtualserver_name"], "")
+}

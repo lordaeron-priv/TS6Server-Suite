@@ -119,16 +119,25 @@ func (s *Session) connectOnce() error {
 			}
 		}
 	}
-	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave-
-	// Events) nur wenn ein Modul sie braucht (onboard/automod).
+	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave/
+	// Move-Events) nur wenn ein Modul sie braucht (onboard/
+	// automod/audit); "channel" (Channel-CRUD) nur fuer audit.
 	events := []string{"textprivate", "textchannel"}
-	if snap.Features.Onboard || snap.Features.AutoMod {
+	if snap.Features.Onboard || snap.Features.AutoMod ||
+		snap.Features.Audit {
 		events = append(events, "server")
 	}
 	for _, ev := range events {
 		if r := cl.Exec((&query.Command{Name: "servernotifyregister"}).
 			P("event", ev)); !r.OK {
 			s.log.Warn("notifyregister", "event", ev, "err", r.Message)
+		}
+	}
+	if snap.Features.Audit {
+		if r := cl.Exec((&query.Command{Name: "servernotifyregister"}).
+			P("event", "channel").P("id", "0")); !r.OK {
+			s.log.Warn("notifyregister", "event", "channel",
+				"err", r.Message)
 		}
 	}
 	s.cur.Store(cl)

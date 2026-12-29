@@ -1,0 +1,152 @@
+package audit
+
+import (
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
+)
+
+func svc(t *testing.T) (*Service, *store.Store) {
+	t.Helper()
+	c := &config.Config{}
+	c.Audit.RetentionDays = 180
+	rc := config.NewRuntime(c)
+	st, err := store.Open(t.TempDir() + "/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return New(rc, st, slog.New(slog.NewTextHandler(
+		io.Discard, nil)),
+		func() time.Time { return time.Now().Add(-time.Minute) }), st
+}
+
+func last(t *testing.T, st *store.Store) store.AuditEvent {
+	t.Helper()
+	ev := st.AuditList("", "", 1, 0)
+	if len(ev) != 1 {
+		t.Fatalf("audit list = %v", ev)
+	}
+	return ev[0]
+}
+
+func TestJoinLogged(t *testing.T) {
+	s, st := svc(t)
+	s.OnEnter(map[string]string{
+		"clid": "5", "client_database_id": "775",
+		"client_nickname": "Gast"})
+	e := last(t, st)
+	if e.Kind != Join || e.TargetCldbid != "775" ||
+		e.TargetNick != "Gast" {
+		t.Fatalf("e=%+v", e)
+	}
+}
+
+// reasonid-Mapping: kick/ban mit Invoker + bantime.
+func TestLeaveReasons(t *testing.T) {
+	s, st := svc(t)
+	cases := []struct{ reason, want string }{
+		{"0", Leave}, {"3", Timeout}, {"4", KickChannel},
+		{"5", Kick}, {"6", Ban}, {"8", Leave},
+	}
+	for _, c := range cases {
+		s.OnLeave(map[string]string{
+			"clid": "5", "client_database_id": "775",
+			"client_nickname": "Gast", "reasonid": c.reason,
+			"invokername": "Boss", "invokercldbid": "999",
+			"reasonmsg": "weg", "bantime": "300"})
+		e := last(t, st)
+		if e.Kind != c.want {
+			t.Fatalf("reason %s: kind=%s", c.reason, e.Kind)
+		}
+		if e.ActorNick != "Boss" || e.ActorCldbid != "999" {
+			t.Fatalf("actor=%+v", e)
+		}
+	}
+	// bantime landet im detail
+	e := last(t, st)
+	if e.Detail == "" {
+		t.Fatal("kein detail")
+	}
+}
+
+func TestMoveAndChannel(t *testing.T) {
+	s, st := svc(t)
+	s.OnMoved(map[string]string{
+		"client_nickname": "Gast", "ctid": "42"})
+	e := last(t, st)
+	if e.Kind != Move || e.Detail != "ctid=42" {
+		t.Fatalf("e=%+v", e)
+	}
+	s.OnChannel("notifychannelcreated", map[string]string{
+		"cid": "60", "channel_name": "Neu",
+		"invokername": "Boss"})
+	e = last(t, st)
+	if e.Kind != ChanCreate || e.TargetNick != "Neu" {
+		t.Fatalf("e=%+v", e)
+	}
+	// unbekannte notifies ignoriert
+	s.OnChannel("notifyfoobar", map[string]string{})
+	if last(t, st).Kind != ChanCreate {
+		t.Fatal("unbekannte notify geschrieben")
+	}
+}
+
+// AuditList-Filter: kind + Suche + Pagination.
+func TestListFilters(t *testing.T) {
+	s, st := svc(t)
+	s.Log(Join, "", "", "1", "Anna", "")
+	s.Log(Ban, "9", "Boss", "2", "Bernd", "spam")
+	s.Log(Join, "", "", "3", "Clara", "")
+	if got := st.AuditList(Ban, "", 10, 0); len(got) != 1 ||
+		got[0].TargetNick != "Bernd" {
+		t.Fatalf("kind-filter: %v", got)
+	}
+	if got := st.AuditList("", "ann", 10, 0); len(got) != 1 {
+		t.Fatalf("search-filter: %v", got)
+	}
+	if got := st.AuditList("", "", 2, 1); len(got) != 2 {
+		t.Fatalf("pagination: %v", got)
+	}
+}
+
+// Burst-Grace: enterviews im Connect-Fenster nur cachen, nicht loggen;
+// Cache liefert trotzdem Nick beim spaeteren leftview.
+func TestBurstGraceCaches(t *testing.T) {
+	c := &config.Config{}
+	c.Audit.RetentionDays = 180
+	rc := config.NewRuntime(c)
+	st, _ := store.Open(t.TempDir() + "/t.db")
+	defer st.Close()
+	s := New(rc, st, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		time.Now) // "gerade verbunden" → Grace aktiv
+	s.OnEnter(map[string]string{"clid": "5",
+		"client_database_id": "775", "client_nickname": "Gast",
+		"client_type": "0"})
+	if n := len(st.AuditList("", "", 10, 0)); n != 0 {
+		t.Fatalf("burst-join geloggt: %d", n)
+	}
+	// Spaeterer leftview: Nick aus dem Cache, nicht aus Props.
+	s.OnLeave(map[string]string{"clid": "5", "reasonid": "8"})
+	e := st.AuditList("", "", 1, 0)[0]
+	if e.TargetNick != "Gast" || e.TargetCldbid != "775" {
+		t.Fatalf("cache-Aufloesung: %+v", e)
+	}
+}
+
+// Retention-Prune: negative age → cutoff in Zukunft → alles weg;
+// grosse age → nichts weg.
+func TestPrune(t *testing.T) {
+	_, st := svc(t)
+	st.AuditAdd(Join, "", "", "1", "x", "")
+	if n, _ := st.AuditPrune(180 * 24 * time.Hour); n != 0 {
+		t.Fatalf("frischer eintrag gepurged: %d", n)
+	}
+	if n, _ := st.AuditPrune(-time.Hour); n != 1 {
+		t.Fatalf("prune(-1h)=%d", n)
+	}
+}

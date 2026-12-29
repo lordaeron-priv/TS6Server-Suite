@@ -11,7 +11,9 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/csv"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -27,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/audit"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/cal"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/i18n"
@@ -105,6 +108,8 @@ func New(cfg *config.Runtime, st *store.Store, bot TokenRedeemer,
 		"typeImg": typeImg,
 		"roleImg": roleImg,
 		"iconImg": iconImg,
+		"add":     func(a, b int) int { return a + b },
+		"sub":     func(a, b int) int { return a - b },
 	}).ParseFS(content, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("templates: %w", err)
@@ -257,6 +262,11 @@ func (s *Server) Run() error {
 	mux.HandleFunc("GET /bans", s.gated(s.bans))
 	mux.HandleFunc("POST /bans", s.gated(s.banSave))
 	mux.HandleFunc("POST /bans/{cldbid}/{event}/delete", s.gated(s.banDel))
+	// Audit-Log (features.audit): Admin-Seite + CSV/JSON-Export —
+	// Gate = admin_token ODER calendar.admins (sg:-Gruppen zaehlen).
+	if s.cfg.Snapshot().Features.Audit {
+		mux.HandleFunc("GET /audit", s.gateAdmin(s.auditPage))
+	}
 	mux.HandleFunc("GET /theme", s.setTheme)
 	mux.HandleFunc("GET /lang", s.setLang)
 	mux.HandleFunc("GET /login", s.loginForm)
@@ -468,6 +478,24 @@ func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !se.admin {
+			s.err(w, r, "err.noplan", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// gateAdmin = admin_token ODER TS-Admin (calendar.admins via
+// Web-Login) — fuer Seiten, die Server-Admins sehen sollen (audit).
+func (s *Server) gateAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		se, ok := s.getSession(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if !se.admin &&
+			!s.cfg.Snapshot().IsAdmin(se.cldbid, se.sgs) {
 			s.err(w, r, "err.noplan", http.StatusForbidden)
 			return
 		}
@@ -1294,6 +1322,108 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		Bans []store.Ban
 	}{vm: s.baseVM(r), Bans: bl}
 	s.render(w, "bans.html", m)
+}
+
+// ---------- Audit (features.audit) ----------
+
+// auditPage = adminOnly-Seite: durchsuchbares Event-Log +
+// CSV/JSON-Export via ?fmt=csv|json.
+func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	kind := q.Get("kind")
+	valid := kind == ""
+	for _, k := range audit.Kinds {
+		if k == kind {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		kind = ""
+	}
+	search := q.Get("q")
+	page, _ := strconv.Atoi(q.Get("p"))
+	if page < 0 {
+		page = 0
+	}
+	const per = 100
+	if f := q.Get("fmt"); f == "csv" || f == "json" {
+		s.auditExport(w, r, kind, search, f)
+		return
+	}
+	events := s.st.AuditList(kind, search, per+1, page*per)
+	more := len(events) > per
+	if more {
+		events = events[:per]
+	}
+	type row struct {
+		TS      string
+		Kind    string
+		Actor   string
+		Target  string
+		Detail  string
+	}
+	rows := make([]row, 0, len(events))
+	for _, e := range events {
+		actor := e.ActorNick
+		if actor == "" {
+			actor = "-"
+		} else if e.ActorCldbid != "" {
+			actor += " (" + e.ActorCldbid + ")"
+		}
+		target := e.TargetNick
+		if target == "" {
+			target = "-"
+		} else if e.TargetCldbid != "" {
+			target += " (" + e.TargetCldbid + ")"
+		}
+		rows = append(rows, row{
+			TS: time.Unix(e.TS, 0).Format("2006-01-02 15:04:05"),
+			Kind:    e.Kind,
+			Actor:   actor,
+			Target:  target,
+			Detail:  e.Detail,
+		})
+	}
+	m := struct {
+		vm
+		Rows   []row
+		Kinds  []string
+		Kind   string
+		Q      string
+		Page   int
+		More   bool
+	}{vm: s.baseVM(r), Rows: rows, Kinds: audit.Kinds,
+		Kind: kind, Q: search, Page: page, More: more}
+	s.render(w, "audit.html", m)
+}
+
+// auditExport = dump als CSV oder JSON (gleiche Filter).
+func (s *Server) auditExport(w http.ResponseWriter, r *http.Request,
+	kind, search, format string) {
+	events := s.st.AuditList(kind, search, 500, 0)
+	if format == "json" {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition",
+			`attachment; filename="audit.json"`)
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		enc.Encode(events)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition",
+		`attachment; filename="audit.csv"`)
+	cw := csv.NewWriter(w)
+	cw.Write([]string{"ts", "kind", "actor_cldbid", "actor_nick",
+		"target_cldbid", "target_nick", "detail"})
+	for _, e := range events {
+		cw.Write([]string{
+			time.Unix(e.TS, 0).Format(time.RFC3339), e.Kind,
+			e.ActorCldbid, e.ActorNick, e.TargetCldbid,
+			e.TargetNick, e.Detail})
+	}
+	cw.Flush()
 }
 
 func (s *Server) banSave(w http.ResponseWriter, r *http.Request) {

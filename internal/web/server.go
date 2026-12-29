@@ -1191,13 +1191,16 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 			TS:       rr.Event.StartTS,
 			SignedUp: rr.SignedUp, Attended: rr.Attended, Pct: pct})
 	}
+	m.vm.Nav = "stats"
 	s.render(w, "stats.html", m)
 }
 
 // ---------- Templates ----------
 
 func (s *Server) templates(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "templates.html", s.baseVM(r))
+	v := s.baseVM(r)
+	v.Nav = "templates"
+	s.render(w, "templates.html", v)
 }
 
 func (s *Server) templateSave(w http.ResponseWriter, r *http.Request) {
@@ -1520,6 +1523,7 @@ func (s *Server) bans(w http.ResponseWriter, r *http.Request) {
 		vm
 		Bans []store.Ban
 	}{vm: s.baseVM(r), Bans: bl}
+	m.vm.Nav = "bans"
 	s.render(w, "bans.html", m)
 }
 
@@ -1594,6 +1598,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 		More   bool
 	}{vm: s.baseVM(r), Rows: rows, Kinds: audit.Kinds,
 		Kind: kind, Q: search, Page: page, More: more}
+	m.vm.Nav = "audit"
 	s.render(w, "audit.html", m)
 }
 
@@ -1638,6 +1643,7 @@ func (s *Server) communityPage(w http.ResponseWriter, r *http.Request) {
 	}{vm: s.baseVM(r), Vouches: s.Community.PendingVouches(),
 		Key: r.URL.Query().Get("key"),
 		KeyFor: r.URL.Query().Get("keyfor")}
+	m.vm.Nav = "community"
 	s.render(w, "community.html", m)
 }
 
@@ -1707,6 +1713,7 @@ func (s *Server) newForm(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	m.SRGroups = srGroups(s.srInstances(ctx))
 	cancel()
+	m.vm.Nav = "new"
 	s.render(w, "form.html", m)
 }
 

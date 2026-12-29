@@ -5,11 +5,11 @@
   <a class="btn dim{{if eq .Nav "themes"}} act{{end}}" href="/admin/themes">{{.Tr "ui.ad.nav.themes"}}</a>
   <a class="btn dim{{if eq .Nav "sec"}} act{{end}}" href="/admin/security">{{.Tr "ui.ad.nav.sec"}}</a>
 <h3>{{.Tr "ui.ad.nav.pages"}}</h3>
-  <a class="btn dim" href="/templates">{{.Tr "ui.templates"}}</a>
-  <a class="btn dim" href="/bans">{{.Tr "ui.bans"}}</a>
-  <a class="btn dim" href="/stats">{{.Tr "ui.stats"}}</a>
-  <a class="btn dim" href="/new">{{.Tr "ui.new"}}</a>
-  {{if .HasAudit}}<a class="btn dim" href="/audit">{{.Tr "ui.au.h"}}</a>{{end}}
-  {{if .HasOnboard}}<a class="btn dim" href="/community">{{.Tr "ui.co.h"}}</a>{{end}}
+  <a class="btn dim{{if eq .Nav "templates"}} act{{end}}" href="/templates">{{.Tr "ui.templates"}}</a>
+  <a class="btn dim{{if eq .Nav "bans"}} act{{end}}" href="/bans">{{.Tr "ui.bans"}}</a>
+  <a class="btn dim{{if eq .Nav "stats"}} act{{end}}" href="/stats">{{.Tr "ui.stats"}}</a>
+  <a class="btn dim{{if eq .Nav "new"}} act{{end}}" href="/new">{{.Tr "ui.new"}}</a>
+  {{if .HasAudit}}<a class="btn dim{{if eq .Nav "audit"}} act{{end}}" href="/audit">{{.Tr "ui.au.h"}}</a>{{end}}
+  {{if .HasOnboard}}<a class="btn dim{{if eq .Nav "community"}} act{{end}}" href="/community">{{.Tr "ui.co.h"}}</a>{{end}}
 </nav>
 {{end}}

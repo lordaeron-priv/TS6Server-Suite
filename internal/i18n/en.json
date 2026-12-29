@@ -206,5 +206,14 @@
   "hook.act.opened": "opened",
   "hook.act.closed": "closed",
   "hook.act.merged": "merged",
-  "hook.act.reopened": "reopened"
+  "hook.act.reopened": "reopened",
+  "ob.welcome": "[b]Welcome to the server, %s![/b] Great to have you.",
+  "ob.agree_hint": "Reply with [b]!agree[/b] to accept the rules and become a member.",
+  "ob.token_hint": "Your member key: [b]%s[/b] — redeem it in the client under Permissions → Privilege Keys.",
+  "ob.lobby": "%s just joined the server — welcome!",
+  "ob.agree_ok": "[b]Rules accepted[/b] — welcome to the members!",
+  "ob.agree_already": "You are already a member.",
+  "ob.agree_na": "!agree is not active on this server.",
+  "ob.agree_token": "Use the privilege key from the welcome PM (Permissions → Privilege Keys).",
+  "ob.agree_fail": "Granting failed — please inform an admin."
 }

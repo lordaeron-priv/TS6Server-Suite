@@ -23,6 +23,11 @@ type Session struct {
 	cur      atomic.Pointer[query.Client]
 	selfClid atomic.Value // string — eigener clid
 	calCid   atomic.Value // string — Kalender-Channel-cid
+	// connSince = Zeitpunkt des letzten erfolgreichen Connects —
+	// Module nutzen ihn, um den initialem notifycliententerview-
+	// Snapshot-Burst (alle Online-User "joinen") von echten Joins
+	// zu unterscheiden.
+	connSince atomic.Value // time.Time
 	// posMu serialisiert Channel-Position (clientmove) + Channel-
 	// Posts — PostToChannel haelt das Lock ueber move→send→move
 	// zurueck, damit keine fremde SendChannel dazwischen rutscht
@@ -114,14 +119,20 @@ func (s *Session) connectOnce() error {
 			}
 		}
 	}
-	// PM- + Channel-Notifies abonnieren
-	for _, ev := range []string{"textprivate", "textchannel"} {
+	// PM- + Channel-Notifies abonnieren; "server" (Join/Leave-
+	// Events) nur wenn ein Modul sie braucht (onboard/automod).
+	events := []string{"textprivate", "textchannel"}
+	if snap.Features.Onboard || snap.Features.AutoMod {
+		events = append(events, "server")
+	}
+	for _, ev := range events {
 		if r := cl.Exec((&query.Command{Name: "servernotifyregister"}).
 			P("event", ev)); !r.OK {
 			s.log.Warn("notifyregister", "event", ev, "err", r.Message)
 		}
 	}
 	s.cur.Store(cl)
+	s.connSince.Store(time.Now())
 	s.log.Info("query-session steht", "host", qc.Host, "sid", qc.Sid)
 	if s.ConnectedFunc != nil {
 		go s.ConnectedFunc()
@@ -159,6 +170,13 @@ func (s *Session) SelfClid() string {
 // CalCid = cid des Kalender-Channels (nach Connect, "" wenn nicht da).
 func (s *Session) CalCid() string {
 	v, _ := s.calCid.Load().(string)
+	return v
+}
+
+// ConnectedAt = Zeitpunkt des letzten erfolgreichen Connects
+// (Zero-Time wenn noch nie verbunden).
+func (s *Session) ConnectedAt() time.Time {
+	v, _ := s.connSince.Load().(time.Time)
 	return v
 }
 
@@ -235,6 +253,24 @@ func (s *Session) PostToChannel(cid string, lines []string) int {
 		}
 	}
 	return sent
+}
+
+// ServerGroupAddClient vergibt Servergruppe <sgid> an <cldbid>.
+func (s *Session) ServerGroupAddClient(sgid, cldbid string) query.Result {
+	return s.Exec((&query.Command{Name: "servergroupaddclient"}).
+		P("sgid", sgid).P("cldbid", cldbid))
+}
+
+// PrivilegeKeyAdd erzeugt einen Einmal-Privilege-Key (tokentype=0)
+// fuer Servergruppe <sgid> — "" bei Fehler.
+func (s *Session) PrivilegeKeyAdd(sgid, desc string) (string, error) {
+	r := s.Exec((&query.Command{Name: "privilegekeyadd"}).
+		P("tokentype", "0").P("tokenid1", sgid).P("tokenid2", "0").
+		P("tokendescription", desc))
+	if !r.OK || len(r.Rows) == 0 {
+		return "", fmt.Errorf("privilegekeyadd: %s", r.Message)
+	}
+	return r.Rows[0]["token"], nil
 }
 
 // ChannelCid loest einen Channel-Namen auf die cid auf

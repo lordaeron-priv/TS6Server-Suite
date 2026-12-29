@@ -47,6 +47,22 @@ webhooks:
   #   channel: "news"
   #   interval_min: 15             # default 15
 
+# Onboarding (features.onboard must be true). New users get a
+# welcome PM on join; membership is granted via !agree (they type
+# it as a reply to the bot) or a privilege key sent in the PM.
+onboard:
+  mode: "agree"                  # agree|token|none — grant mode
+  member_group: 0                # sgid granted on !agree / by key
+                                 # (servergrouplist → sgid)
+  welcome_text: ""               # BBCode, {nick} = user name;
+                                 # "" = built-in default
+  rules_text: ""                 # optional rules block appended
+                                 # to the welcome PM
+  lobby_channel: ""              # public "X joined" post channel
+                                 # name; "" = off
+  cooldown_h: 24                 # min hours between welcome PMs
+                                 # per user (rejoin spam guard)
+
 calendar:
   channel_name: "📅 Kalender"    # display channel ("" = off)
   channel_desc: "Kommende Events — !kalender für Web-Login, !ja/!nein/!vll zum Zusagen:"

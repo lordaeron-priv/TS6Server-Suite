@@ -92,6 +92,26 @@ type Config struct {
 		Feeds []FeedConf `yaml:"feeds"`
 	} `yaml:"webhooks"`
 
+	// Onboard (features.onboard): Welcome-PM beim Join + Member-
+	// Vergabe per !agree (Regeln-Akzeptanz) oder Privilege-Key.
+	Onboard struct {
+		// Modus: agree (!agree → servergroupaddclient) | token
+		// (Privilege-Key per PM) | none (nur Welcome-PM)
+		Mode string `yaml:"mode"`
+		// sgid der Member-Gruppe (0 = keine Vergabe)
+		MemberGroup int `yaml:"member_group"`
+		// Welcome-PM-Text (BBCode; {nick} = Username) —
+		// "" = i18n-Default
+		WelcomeText string `yaml:"welcome_text"`
+		// Optionaler Regel-Text (unter dem Welcome-Text)
+		RulesText string `yaml:"rules_text"`
+		// Oeffentlicher Channel fuer "X ist beigetreten" —
+		// "" = aus
+		LobbyChannel string `yaml:"lobby_channel"`
+		// Mindestabstand zwischen Welcome-PMs pro User (h)
+		CooldownH int `yaml:"cooldown_h"`
+	} `yaml:"onboard"`
+
 	Features FeatureSet `yaml:"features"`
 }
 
@@ -469,6 +489,26 @@ func Load(path string) (*Config, error) {
 		}
 		if f.IntervalMin <= 0 {
 			c.Webhooks.Feeds[i].IntervalMin = 15
+		}
+	}
+	// Onboard-Defaults/Validierung (nur fail-fast wenn aktiv)
+	if c.Onboard.Mode == "" {
+		c.Onboard.Mode = "agree"
+	}
+	if c.Onboard.CooldownH <= 0 {
+		c.Onboard.CooldownH = 24
+	}
+	if c.Features.Onboard {
+		switch c.Onboard.Mode {
+		case "agree", "token", "none":
+		default:
+			return nil, fmt.Errorf("onboard.mode: unbekannt %q",
+				c.Onboard.Mode)
+		}
+		if c.Onboard.Mode != "none" && c.Onboard.MemberGroup == 0 {
+			return nil, errors.New(
+				"onboard: mode " + c.Onboard.Mode +
+					" braucht member_group (sgid)")
 		}
 	}
 	if c.Web.ThemeCSS == "" {

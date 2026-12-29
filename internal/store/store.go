@@ -823,6 +823,43 @@ func (s *Store) FeedPrune(age time.Duration) (int64, error) {
 	return r.RowsAffected()
 }
 
+// ---------- Onboard (Welcome-Dedupe) ----------
+
+// WelcomedAt = Zeitpunkt der letzten Welcome-PM des Users
+// (ok=false = noch nie begruesst).
+func (s *Store) WelcomedAt(cldbid string) (ts int64, ok bool) {
+	err := s.db.QueryRow(`SELECT ts FROM welcomed
+		WHERE cldbid=?`, cldbid).Scan(&ts)
+	if err != nil {
+		return 0, false
+	}
+	return ts, true
+}
+
+// WelcomedMark merkt die Welcome-PM als verschickt (jetzt).
+func (s *Store) WelcomedMark(cldbid string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO welcomed
+		(cldbid,ts) VALUES (?,?)`, cldbid, time.Now().Unix())
+	return err
+}
+
+// WelcomedSet setzt den Welcome-Zeitpunkt explizit (Tests/Migration).
+func (s *Store) WelcomedSet(cldbid string, ts int64) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO welcomed
+		(cldbid,ts) VALUES (?,?)`, cldbid, ts)
+	return err
+}
+
+// WelcomedPrune entfernt Eintraege aelter als <age> (Deckel).
+func (s *Store) WelcomedPrune(age time.Duration) (int64, error) {
+	r, err := s.db.Exec(`DELETE FROM welcomed WHERE ts<?`,
+		time.Now().Add(-age).Unix())
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 // ---------- scan ----------
 
 type scanner interface {
@@ -956,6 +993,10 @@ CREATE TABLE IF NOT EXISTS feed_items (
   guid TEXT NOT NULL,
   posted INTEGER NOT NULL,
   PRIMARY KEY (feed, guid)
+);
+CREATE TABLE IF NOT EXISTS welcomed (
+  cldbid TEXT PRIMARY KEY,
+  ts INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_ts);
 `

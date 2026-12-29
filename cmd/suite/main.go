@@ -16,6 +16,7 @@ import (
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/config"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/hooks"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/licwatch"
+	"github.com/lordaeron-priv/TS6Server-Suite/internal/onboard"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/remind"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/session"
 	"github.com/lordaeron-priv/TS6Server-Suite/internal/store"
@@ -52,9 +53,22 @@ func main() {
 	sess := session.New(rc, log)
 	sy := syncui.New(rc, st, sess, log)
 	b := bot.New(rc, st, sess, log)
+
+	// Onboard-Modul: Welcome-PM beim Join + !agree → Member-Gruppe.
+	var ob *onboard.Service
+	if cfg.Features.Onboard {
+		ob = onboard.New(rc, st, sess, log)
+		b.CmdHook = ob.CmdHook
+	}
+
 	sess.NotifyFunc = func(name string, props map[string]string) {
-		if name == "notifytextmessage" {
+		switch name {
+		case "notifytextmessage":
 			b.HandleTextMessage(props)
+		case "notifycliententerview":
+			if ob != nil {
+				ob.OnEnter(props)
+			}
 		}
 	}
 	trigger := sy.RequestRender

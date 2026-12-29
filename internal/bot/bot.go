@@ -45,6 +45,10 @@ type Bot struct {
 	q        QueryAPI
 	log      *slog.Logger
 	OnChange func() // Sync-Trigger (Kalender-Channel neu rendern)
+	// CmdHook faengt unbekannte !-Kommandos ab (Module wie onboard
+	// haengen hier !agree an). true = behandelt → kein help-Fallback.
+	CmdHook func(clid, cldbid, nick string, sgs []string, cmd string,
+		args []string, replyFn func(string)) bool
 
 	tokMu  sync.Mutex
 	tokens map[string]loginToken
@@ -155,6 +159,11 @@ func (b *Bot) HandleTextMessage(props map[string]string) {
 	case "cancel":
 		reply = b.cmdCancel(args, cldbid, sgs)
 	default:
+		// Modul-Kommandos (onboard !agree o.ae.) — sonst help.
+		if b.CmdHook != nil && b.CmdHook(clid, cldbid, nick, sgs,
+			cmd, args, replyFn) {
+			return
+		}
 		reply = i18n.T(b.lang(), "help")
 	}
 	if pmReply {

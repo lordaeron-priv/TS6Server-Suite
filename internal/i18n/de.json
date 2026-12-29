@@ -206,5 +206,14 @@
   "hook.act.opened": "eröffnet",
   "hook.act.closed": "geschlossen",
   "hook.act.merged": "gemergt",
-  "hook.act.reopened": "wieder geöffnet"
+  "hook.act.reopened": "wieder geöffnet",
+  "ob.welcome": "[b]Willkommen auf dem Server, %s![/b] Schön, dass du da bist.",
+  "ob.agree_hint": "Antworte mit [b]!agree[/b], um die Regeln zu akzeptieren und Member zu werden.",
+  "ob.token_hint": "Dein Member-Key: [b]%s[/b] — im Client unter Rechte → Berechtigungsschlüssel einlösen.",
+  "ob.lobby": "%s ist dem Server beigetreten — willkommen!",
+  "ob.agree_ok": "[b]Regeln akzeptiert[/b] — willkommen im Kreis der Member!",
+  "ob.agree_already": "Du bist bereits Member.",
+  "ob.agree_na": "!agree ist auf diesem Server nicht aktiv.",
+  "ob.agree_token": "Nutze den Privilege-Key aus der Welcome-PM (Rechte → Berechtigungsschlüssel).",
+  "ob.agree_fail": "Vergabe fehlgeschlagen — bitte einen Admin informieren."
 }

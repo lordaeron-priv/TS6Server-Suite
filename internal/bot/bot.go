@@ -546,7 +546,7 @@ func (b *Bot) setRSVP(id int64, cldbid, nick, state, role, class,
 		Note:      cal.BBStrip(note),
 		UpdatedTS: time.Now().Unix(),
 	}); err != nil {
-		return "db error"
+		return i18n.T(b.lang(), "err.db")
 	}
 	// Nachruecken: freie Plaetze → aelteste Standby-User informieren
 	for _, dbid := range b.st.PromoteStandby(e) {
@@ -729,7 +729,7 @@ func (b *Bot) cmdAdd(args []string, cldbid string) string {
 	}
 	id, err := b.st.CreateSeries(e, every, count)
 	if err != nil {
-		return "db error"
+		return i18n.T(b.lang(), "err.db")
 	}
 	e.ID = id
 	go b.AnnounceEvent(e)
@@ -765,7 +765,7 @@ func (b *Bot) cmdPoll(args []string, cldbid string) string {
 	p := &store.Poll{Title: cal.BBStrip(title), CreatedBy: cldbid,
 		CreatedTS: time.Now().Unix()}
 	if _, err := b.st.CreatePoll(p, starts); err != nil {
-		return "db error"
+		return i18n.T(b.lang(), "err.db")
 	}
 	return i18n.T(b.lang(), "poll_added", p.ID)
 }
@@ -786,7 +786,7 @@ func (b *Bot) cmdCancel(args []string, cldbid string,
 	}
 	e.State = "cancelled"
 	if err := b.st.UpdateEvent(e); err != nil {
-		return "db error"
+		return i18n.T(b.lang(), "err.db")
 	}
 	if b.OnChange != nil {
 		go b.OnChange()

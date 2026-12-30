@@ -167,7 +167,7 @@ func (w *Watcher) fetchLatest(ctx context.Context) (tag, body, url string,
 		return "", "", "", err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "ts6-calbot")
+	req.Header.Set("User-Agent", "TS6Server-Suite")
 	resp, err := w.hc.Do(req)
 	if err != nil {
 		return "", "", "", err

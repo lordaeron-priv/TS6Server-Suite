@@ -1,11 +1,10 @@
 # TS6Server-Suite
 
-> **Privater Fork von [ts6-calbot](https://github.com/lordaeron-priv/ts6-calbot)** —
-> Community-Suite für **TeamSpeak-6**-Server, in Inkubation. Der
-> Raid-/Event-Kalender ist Modul Nr. 1; Community-Module (Webhooks,
-> Onboarding, Audit, AutoMod) bauen oben drauf. Reine **ServerQuery**
-> (SSH :10022) — kein Plugin, kein Client-Patching, keine Server-
-> Modifikation.
+> Community-Suite für **TeamSpeak-6**-Server — Raid-/Event-Kalender
+> plus Community-Module (Webhooks, Onboarding, Audit, AutoMod), rein
+> über das **ServerQuery**-Interface (SSH :10022) gebaut. Kein Plugin,
+> kein Client-Patching, keine Server-Modifikation.
+> (Hervorgegangen aus [ts6-calbot](https://github.com/lordaeron-priv/ts6-calbot).)
 
 Eine **self-hosted Alternative zu Discord-Community-Bots** (Raid-Helper,
 sesh, MEE6, …) für Gilden und Communities auf TeamSpeak — alle Daten
@@ -13,7 +12,7 @@ bleiben auf dem eigenen Host, keine Accounts, kein Premium-Tier.
 
 🇬🇧 [English version](README.md)
 
-![RaidKalender — Monatsansicht (fel-Theme)](docs/screenshot.png)
+![Kalender — Monatsansicht (fel-Theme)](docs/screenshot.png)
 
 ## Feature-Module
 

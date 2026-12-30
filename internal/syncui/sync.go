@@ -289,7 +289,10 @@ func (s *Sync) UpdateTempChannel(e *store.Event) {
 		diff = true
 	}
 	if diff {
-		s.q.Exec(cmd)
+		if r := s.q.Exec(cmd); !r.OK {
+			s.log.Warn("temp channel update fehlgeschlagen",
+				"event", e.ID, "cid", e.ChannelCid, "err", r.Message)
+		}
 	}
 }
 

@@ -2258,7 +2258,7 @@ func (s *Server) icsEvent(w http.ResponseWriter, r *http.Request) {
 // writeICS serialisiert Events als VCALENDAR (UTC-Zeiten).
 func (s *Server) writeICS(w http.ResponseWriter, r *http.Request,
 	evs []store.Event) {
-	host := "raidcal"
+	host := "ts6suite"
 	cfg := s.cfg.Snapshot()
 	base := strings.TrimRight(cfg.Web.PublicURL, "/")
 	if u, err := url.Parse(base); err == nil && u.Host != "" {
@@ -2268,7 +2268,7 @@ func (s *Server) writeICS(w http.ResponseWriter, r *http.Request,
 	}
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
-		"PRODID:-//raidcal//RaidKalender//DE\r\nCALSCALE:GREGORIAN\r\n")
+		"PRODID:-//ts6suite//TS6Server-Suite//EN\r\nCALSCALE:GREGORIAN\r\n")
 	icsProp(&b, "X-WR-CALNAME", icsEsc(cfg.Bot.Name))
 	dtstamp := time.Now().UTC().Format("20060102T150405Z")
 	for _, e := range evs {

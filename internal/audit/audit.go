@@ -298,7 +298,7 @@ func (s *Service) OnEnter(props map[string]string) {
 		s.seen[clid] = id
 		s.mu.Unlock()
 	}
-	// Query-Clients (raidcal.exe o.ae.) sind Log-Rauschen.
+	// Query-Clients (suite.exe o.ae.) sind Log-Rauschen.
 	if id.ctype == "1" {
 		return
 	}

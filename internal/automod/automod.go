@@ -316,10 +316,10 @@ func (s *Service) Mute(cldbid, nick string, minutes int,
 	reason, actorCldbid, actorNick string) error {
 	c := s.cfg.Snapshot().AutoMod
 	if c.MutedGroup == 0 {
-		return fmt.Errorf("muted_group nicht konfiguriert")
+		return fmt.Errorf("muted_group not configured")
 	}
 	if cldbid == "" {
-		return fmt.Errorf("keine cldbid")
+		return fmt.Errorf("no cldbid")
 	}
 	if minutes <= 0 {
 		minutes = c.MuteMin
@@ -708,7 +708,7 @@ func (s *Service) resolveUser(arg string) (cldbid, nick string,
 	if sub != "" {
 		return cldbid, sub, nil
 	}
-	return "", "", fmt.Errorf("nicht gefunden")
+	return "", "", fmt.Errorf("not found")
 }
 
 func inSlice(list []string, v string) bool {

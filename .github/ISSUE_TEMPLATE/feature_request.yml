@@ -1,12 +1,12 @@
 name: Feature request
-description: Suggest an idea for raidcal
+description: Suggest an idea for the suite
 title: "[feat]: "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: what
     attributes:
-      label: What should raidcal do?
+      label: What should the suite do?
       description: Describe the feature and the problem it solves for you.
     validations:
       required: true

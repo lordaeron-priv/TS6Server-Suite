@@ -8,8 +8,9 @@ suite.yaml
 dist/
 build/
 *.log
-raidcal.exe~
 suite.exe~
 data/
 AGENTS.md
 MEGAPLAN.md
+livetest_*.py
+cmd/tmpprobe/

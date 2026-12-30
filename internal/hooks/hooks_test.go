@@ -74,7 +74,7 @@ func TestFormatPush(t *testing.T) {
 	var p ghPayload
 	p.Repository.FullName = "org/repo"
 	p.Ref = "refs/heads/main"
-	p.Pusher.Name = "Kevin"
+	p.Pusher.Name = "dev-user"
 	p.Compare = "https://example/c"
 	for _, m := range []string{"a", "b", "c", "d", "e"} {
 		p.Commits = append(p.Commits, struct {
@@ -89,7 +89,7 @@ func TestFormatPush(t *testing.T) {
 		t.Fatalf("lines=%v", lines)
 	}
 	l := lines[0]
-	for _, want := range []string{"org/repo", "+5", "main", "Kevin",
+	for _, want := range []string{"org/repo", "+5", "main", "dev-user",
 		"a · b · c", "+2", "[url=https://example/c]"} {
 		if !strings.Contains(l, want) {
 			t.Fatalf("push line %q missing %q", l, want)

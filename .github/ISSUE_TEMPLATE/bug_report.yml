@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in raidcal is broken or misbehaving
+description: Something in the suite is broken or misbehaving
 title: "[bug]: "
 labels: ["bug"]
 body:
@@ -23,7 +23,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: raidcal version
+      label: suite version
       placeholder: e.g. v0.1.0 or commit hash
     validations:
       required: true
@@ -46,5 +46,5 @@ body:
     id: logs
     attributes:
       label: Relevant log output
-      description: Paste raidcal.log lines around the incident (run with -debug for more detail).
+      description: Paste suite.log lines around the incident (run with -debug for more detail).
       render: shell

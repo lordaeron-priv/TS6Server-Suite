@@ -88,7 +88,7 @@ func (s *Service) OnEnter(props map[string]string) {
 		return
 	}
 	cldbid, nick, sgs, ctype := s.q.ClientDBID(clid)
-	// Query-Clients (raidcal.exe o.ae.) nicht begruessen; bei
+	// Query-Clients (suite.exe o.ae.) nicht begruessen; bei
 	// clientinfo-Fehler cldbid="" → skip (sicherer Default).
 	if cldbid == "" || ctype == "1" {
 		return
@@ -437,7 +437,7 @@ func (s *Service) Approve(guestCldbid, actorCldbid,
 	actorNick string) error {
 	o := s.cfg.Snapshot().Onboard
 	if o.MemberGroup == 0 {
-		return fmt.Errorf("member_group nicht konfiguriert")
+		return fmt.Errorf("member_group not configured")
 	}
 	clid, nick := "", "cldbid "+guestCldbid
 	if info, ok := s.onlineInfo()[guestCldbid]; ok {
@@ -445,7 +445,7 @@ func (s *Service) Approve(guestCldbid, actorCldbid,
 	}
 	if !s.grantMember(clid, guestCldbid, nick, "approve",
 		actorCldbid, actorNick) {
-		return fmt.Errorf("grant fehlgeschlagen")
+		return fmt.Errorf("grant failed")
 	}
 	return nil
 }
@@ -456,7 +456,7 @@ func (s *Service) MemberKey(guestCldbid, actorCldbid,
 	actorNick string) (key string, pmSent bool, err error) {
 	o := s.cfg.Snapshot().Onboard
 	if o.MemberGroup == 0 {
-		return "", false, fmt.Errorf("member_group nicht konfiguriert")
+		return "", false, fmt.Errorf("member_group not configured")
 	}
 	key, err = s.q.PrivilegeKeyAdd(strconv.Itoa(o.MemberGroup),
 		"onboard-key")
@@ -524,7 +524,7 @@ func (s *Service) resolveNick(nick string) (clid, cldbid,
 		}
 	}
 	if len(hits) != 1 {
-		return "", "", "", nil, fmt.Errorf("treffer: %d", len(hits))
+		return "", "", "", nil, fmt.Errorf("matches: %d", len(hits))
 	}
 	clid = hits[0]
 	cldbid, realNick, sgs, _ = s.q.ClientDBID(clid)

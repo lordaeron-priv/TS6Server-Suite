@@ -117,9 +117,13 @@ login via `!kalender` token link (users) or `!admin` / `admin_token`
 ## Operation
 
 - **Windows**: service via nssm (`nssm install ts6suite …\suite.exe`)
-  or a scheduled task at boot — the shipped release is Windows/amd64
-- **Linux**: builds and packaging (systemd unit, Dockerfile) are
-  maintained on the `linux` branch — main carries the Windows track
+  or a scheduled task at boot
+- **Linux/systemd**: hardened reference unit in
+  `packaging/systemd/` — binary under `/opt/suite`, config under
+  `/etc/suite`, mutable state under `/var/lib/suite`
+- **Docker**: multi-stage scratch image (no CGO) with CA roots and
+  timezone data included; runs unprivileged as UID/GID 65532, state in
+  a `/var/lib/suite` volume
 - **Backup**: save `suite.db` (while running: `VACUUM INTO`/`.backup`)
 
 ## Legal

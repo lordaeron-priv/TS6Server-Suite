@@ -1,25 +1,50 @@
 #!/usr/bin/env bash
-# release.sh <version> — build the Windows release archive into dist/
-# e.g. ./release.sh 0.1.0  →  dist/suite_0.1.0_windows_amd64.zip
-# (Suite is Windows-only for now — no linux targets by design.)
+# release.sh <version> — cross-compile release archives into dist/
+# e.g. ./release.sh 0.1.0  →  dist/suite_0.1.0_linux_amd64.tar.gz etc.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 V="${1:?usage: ./release.sh <version>  (e.g. 0.1.0)}"
 OUT="dist/suite_${V}"
+PYTHON_BIN="${PYTHON_BIN:-}"
+
+if [ -z "$PYTHON_BIN" ]; then
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      PYTHON_BIN="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$PYTHON_BIN" ]; then
+  echo "error: python3 (or python) is required for deterministic release archives" >&2
+  exit 1
+fi
+
+targets=(
+  "linux amd64 suite tar.gz"
+  "linux arm64 suite tar.gz"
+  "windows amd64 suite.exe zip"
+)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-dir="${OUT}/suite_${V}_windows_amd64"
-mkdir -p "$dir"
-echo ">> windows/amd64"
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags="-s -w" -o "$dir/suite.exe" ./cmd/suite
-cp LICENSE INSTALL.md README.md config.example.yaml "$dir/"
-(cd "$OUT" && { zip -q "suite_${V}_windows_amd64.zip" -r "suite_${V}_windows_amd64" 2>/dev/null \
-  || python -m zipfile -c "suite_${V}_windows_amd64.zip" "suite_${V}_windows_amd64"; })
-rm -rf "$dir"
+for t in "${targets[@]}"; do
+  read -r goos goarch bin ext <<<"$t"
+  dir="${OUT}/suite_${V}_${goos}_${goarch}"
+  archive="${OUT}/suite_${V}_${goos}_${goarch}.${ext}"
+  mkdir -p "$dir"
+  echo ">> ${goos}/${goarch}"
+  GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 \
+    go build -trimpath -ldflags="-s -w" -o "$dir/$bin" ./cmd/suite
+  chmod 0755 "$dir/$bin"
+  cp LICENSE INSTALL.md README.md README.de.md config.example.yaml "$dir/"
+  mkdir -p "$dir/packaging/systemd"
+  cp packaging/systemd/suite.service "$dir/packaging/systemd/"
+  "$PYTHON_BIN" packaging/mkarchive.py "$dir" "$archive" "$ext" "$bin"
+  rm -rf "$dir"
+done
 
 echo "==> dist/:"
 ls -la "$OUT"

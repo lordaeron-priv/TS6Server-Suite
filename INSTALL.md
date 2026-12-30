@@ -37,17 +37,29 @@ automod:       servergroupaddclient servergroupdelclient
 
 On the **bot host**: any machine that can reach the TS6 server on port
 10022. No database server, no runtime dependencies — the suite is a
-single static binary. The shipped release targets **Windows/amd64**;
-Linux builds and packaging live on the `linux` branch.
+single static binary. Release archives ship for **Linux**
+(amd64/arm64) and **Windows** (amd64).
 
 ## 2. Get the binary
 
 **Release download (recommended):**
 
-Download the current `suite_<version>_windows_amd64.zip` asset from the
-[releases page](https://github.com/lordaeron-priv/TS6Server-Suite/releases)
-and extract it — it contains `suite.exe`, `config.example.yaml`, docs
-and the license.
+Linux: download the current `suite_<version>_linux_amd64.tar.gz`
+(or `_linux_arm64`) asset from the
+[releases page](https://github.com/lordaeron-priv/TS6Server-Suite/releases), then:
+
+```sh
+tar xzf suite_<version>_linux_amd64.tar.gz
+cd suite_<version>_linux_amd64
+# → suite + config.example.yaml + README/LICENSE + packaging/systemd/
+```
+
+Release archives are packaged with the executable bit preserved; no
+manual `chmod +x` should be necessary.
+
+Windows: download `suite_<version>_windows_amd64.zip` from the same
+releases page and extract it — it contains `suite.exe`,
+`config.example.yaml`, docs and the license.
 
 **Build from source** (Go ≥ 1.25, no CGO):
 
@@ -99,7 +111,8 @@ features:
 ```
 
 `suite.yaml` contains secrets — keep it out of version control (the
-repo's `.gitignore` already covers it).
+repo's `.gitignore` already covers it). On shared Unix hosts it should
+not be world-readable (`chmod 600 suite.yaml`).
 
 ## 4. First start — pin the host key
 
@@ -225,11 +238,107 @@ nssm start ts6suite
 (A native scheduled task at boot works too — nssm just restarts on
 crash.)
 
-### Linux
+### Linux (systemd)
 
-Binaries, the hardened systemd unit and the Dockerfile are maintained
-on the **`linux` branch** — the `main` branch ships the Windows track
-(`release.sh` → `dist/suite_<ver>_windows_amd64.zip`).
+The repository and Linux release archives contain a hardened reference
+unit at `packaging/systemd/suite.service`. It uses:
+
+- a dedicated unprivileged `suite` user
+- the binary in `/opt/suite/`
+- the secret configuration in `/etc/suite/suite.yaml`
+- mutable state in `/var/lib/suite/`
+- `StateDirectory=suite` plus systemd filesystem hardening
+
+Install it like this (adjust the `nologin` path if your distribution
+uses `/sbin/nologin`):
+
+```sh
+# Create the service user once. --no-create-home is intentional:
+# systemd's StateDirectory creates /var/lib/suite with the right owner.
+sudo useradd --system --no-create-home \
+  --home-dir /var/lib/suite --shell /usr/sbin/nologin suite
+
+sudo install -d -m 0755 /opt/suite /etc/suite
+sudo install -m 0755 suite /opt/suite/suite
+sudo install -m 0600 -o suite -g suite \
+  suite.yaml /etc/suite/suite.yaml
+sudo install -m 0644 packaging/systemd/suite.service \
+  /etc/systemd/system/suite.service
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now suite
+journalctl -u suite -f
+```
+
+The unit starts `/opt/suite/suite -config /etc/suite/suite.yaml` with
+`WorkingDirectory=/var/lib/suite`. Therefore the default relative
+`db_path: "suite.db"` becomes `/var/lib/suite/suite.db`, and runtime
+theme/icon data lives under `/var/lib/suite/data/`.
+
+After editing the configuration:
+
+```sh
+sudoedit /etc/suite/suite.yaml
+sudo systemctl restart suite
+```
+
+### Docker
+
+The repository contains a production-oriented `Dockerfile` (on the
+`linux` branch). It builds a static binary in a Go 1.27.5 container and
+copies it into a minimal `scratch` runtime image together with the two
+things a bare scratch image does not provide but the suite needs:
+
+- CA certificates for HTTPS (`api.github.com`, webhook/RSS feeds)
+- timezone data for correct local event times and DST handling
+
+The container runs as the unprivileged numeric user/group `65532` and
+uses `/var/lib/suite` as its working/state directory.
+
+Build from source:
+
+```sh
+git clone https://github.com/lordaeron-priv/TS6Server-Suite.git
+cd TS6Server-Suite
+git checkout linux
+docker build -t ts6suite:local .
+```
+
+Install the configuration so UID/GID `65532` can read it without making
+it world-readable:
+
+```sh
+sudo install -d -m 0755 /etc/suite
+sudo install -m 0600 -o 65532 -g 65532 \
+  suite.yaml /etc/suite/suite.yaml
+```
+
+Run it with a named volume for the SQLite database and runtime data:
+
+```sh
+docker volume create suite-data
+docker run -d --name ts6suite --restart unless-stopped \
+  -p 8090:8090 \
+  -e TZ=Europe/Berlin \
+  -v /etc/suite/suite.yaml:/etc/suite/suite.yaml:ro \
+  -v suite-data:/var/lib/suite \
+  ts6suite:local
+```
+
+Notes:
+
+- `TZ` is optional but recommended. The image contains the IANA
+  timezone database, so e.g. `Europe/Berlin` correctly follows CET/CEST.
+- The default relative `db_path: "suite.db"` resolves to
+  `/var/lib/suite/suite.db` inside the container.
+- If you reuse a volume that was previously written as root, fix its
+  ownership once, e.g.
+  `docker run --rm -v suite-data:/data alpine:3.23 chown -R 65532:65532 /data`.
+- Use `-p 127.0.0.1:8090:8090` instead of `-p 8090:8090` if the web UI
+  should only be reachable through a local reverse proxy.
+- The runtime image is intentionally minimal (`scratch`): there is no
+  shell and no package manager inside. Use `docker logs ts6suite` for
+  debugging and rebuild the image for updates.
 
 ## 8. Data, backup, upgrades
 
@@ -241,6 +350,12 @@ suite.db               # SQLite — ALL state (events, RSVPs, settings,
 data/themes/<name>/    # admin-installed themes (zip upload)
 data/icons/            # custom event icons (<name>.jpg)
 ```
+
+Recommended locations:
+
+- systemd: `/var/lib/suite/`
+- Docker: inside the `suite-data` volume at `/var/lib/suite/`
+- manual execution: the process working directory
 
 **Backup**: copy `suite.db` plus `data/` if you use uploaded themes or
 custom icons. While the daemon is running, use a consistent SQLite

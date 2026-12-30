@@ -120,9 +120,13 @@ data/themes/<name>/    # Disk-Themes: theme.css + optional bg.*/logo.*
 ## Betrieb
 
 - **Windows**: Dienst via nssm (`nssm install ts6suite …\suite.exe`)
-  oder geplante Aufgabe beim Boot — das Release ist Windows/amd64
-- **Linux**: Builds und Paketierung (systemd-Unit, Dockerfile) werden
-  auf dem `linux`-Branch gepflegt — main trägt die Windows-Schiene
+  oder geplante Aufgabe beim Boot
+- **Linux/systemd**: gehärtete Referenz-Unit in
+  `packaging/systemd/` — Binary unter `/opt/suite`, Config unter
+  `/etc/suite`, mutable Daten unter `/var/lib/suite`
+- **Docker**: Multi-Stage-Scratch-Image (kein CGO) inkl. CA-Roots
+  und Zeitzonendaten; läuft unprivilegiert als UID/GID 65532, State in
+  einem `/var/lib/suite`-Volume
 - **Backup**: `suite.db` sichern (laufend: `VACUUM INTO`/`.backup`)
 
 ## Rechtliches
